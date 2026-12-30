@@ -24,6 +24,15 @@
       }
       span.style.fontSize = lo + "px";
     }
+    if (!tall && span.scrollWidth > w + 1) {
+      // 最小字级还是放不下（中文比原本的英文长）：换行；还是太宽就把白底往左右撑开、置中
+      span.style.whiteSpace = "normal";
+      if (span.scrollWidth > w + 1) {
+        const d = span.scrollWidth - w + 4;
+        span.style.width = w + d + "px";
+        span.style.marginLeft = -d / 2 + "px";
+      }
+    }
     span.style.justifyContent = "";
     // 中文字比原本的英文框高（或直排时宽）就把白底撑开、置中盖住，不切掉字
     if (!tall && span.scrollHeight > h) { const d = span.scrollHeight - h + 2; span.style.height = h + d + "px"; span.style.marginTop = -d / 2 + "px"; }
@@ -34,7 +43,7 @@
     const spans = [...box.querySelectorAll(".fl-ov")];
     spans.forEach((s) => fit(s));
     const sizes = spans.map((s) => parseFloat(s.style.fontSize)).filter((v) => v > 0);
-    if (sizes.length > 1) spans.forEach((s) => fit(s, Math.min(...sizes)));
+    if (sizes.length > 1) spans.forEach((s) => fit(s, Math.max(11, Math.min(...sizes))));  // 太小就不硬统一，放不下的换行
   }
   const observer = window.ResizeObserver ? new ResizeObserver((entries) => entries.forEach((e) => fitAll(e.target))) : null;
   function scan() {

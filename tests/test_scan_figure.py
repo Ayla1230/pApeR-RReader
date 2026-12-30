@@ -102,3 +102,53 @@ class ScannedFigureTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _vector_pdf(path: Path):
+    """一般（非扫描）PDF：上面是没翻译的参考文献（一行十几个字、两倍行距），下面是方框加箭头的路径图，再下面是题注。"""
+    ops = []
+    y = H - 95
+    for _ in range(9):  # 参考文献（最后一行离图只有一点点）
+        x = 72
+        for word in ("Zhao,", "Z.,", "Anand,", "J.,", "&", "Mitchell,", "W.", "(2005).", "A", "dual", "networks", "perspective"):
+            ops.append(f"BT /F1 11 Tf {x} {y} Td ({word}) Tj ET")
+            x += 6 * len(word) + 4
+        y -= 26
+    for x, yy, w, h, label in ((240, 420, 110, 50, "Downstream"), (100, 330, 110, 50, "Political"),
+                               (400, 330, 110, 50, "Innovation"), (240, 240, 110, 50, "Upstream")):
+        ops.append(f"{x} {yy} {w} {h} re S")
+        ops.append(f"BT /F1 11 Tf {x + 12} {yy + 20} Td ({label}) Tj ET")
+    ops += ["210 355 m 400 355 l S", "295 420 m 295 360 l S", "295 290 m 295 350 l S"]
+    ops.append(f"BT /F1 11 Tf 220 200 Td (Figure 1 Results of Path Analysis) Tj ET")
+    content = ("1 w\n" + "\n".join(ops)).encode()
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".encode(),
+        b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    path.write_bytes(bytes(out))
+
+
+class ReferencesAboveFigureTest(unittest.TestCase):
+    def test_reference_lines_are_not_figure_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "extract").mkdir()
+            _vector_pdf(root / "source.pdf")
+            blocks = [{"id": "fig1", "type": "figure", "page": 1}]
+            layout = {"fig1": {"page": 1, "box": _nb(220, H - 211, 420, H - 198)}}
+            box = locate_figures(root, blocks, layout).get("fig1")
+            self.assertIsNotNone(box)
+            last_reference_bottom = (95 + 8 * 26 + 3) / H
+            self.assertGreater(box[1], last_reference_bottom, "图框不能往上包进参考文献")
+            self.assertLess(box[1], (H - 470) / H + .02, "最上面的方框要包到")

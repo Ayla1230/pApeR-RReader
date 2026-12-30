@@ -177,6 +177,8 @@ def _page_regions(page, captions, occupied, render, running=()):
     words = [b for b in all_words if b[3] > top + .002 and b[1] < bottom - .002
              and not _covered(b, occupied) and figure_pixels.inked(ink, b)]
     marks = [b for b in marks if b[3] > top + .002 and b[1] < bottom - .002]
+    body = _body_lines(words)
+    words = [b for i, b in enumerate(words) if i not in body]  # 一整行正文（参考文献、没翻译的段落）不当图的标签
     for bid, candidates in assigned.items():
         caption = captions[bid]
         if caption["type"] != "figure" or not candidates:
@@ -224,6 +226,31 @@ def _page_regions(page, captions, occupied, render, running=()):
         result[bid] = [round(max(0, bounds[0] - .008), 4), round(max(0, bounds[1] - .008), 4),
                        round(min(1, bounds[2] + .008), 4), round(min(1, bounds[3] + .008), 4)]
     return result
+
+
+def _body_lines(words) -> set[int]:
+    """排成一整行正文的字（同一行、字挨着字、8 个字以上而且横跨 4 成版面宽）：
+    图里的标签、图例都是短短几个字；论文最后的参考文献、没翻译到的段落才会这样。"""
+    mid = lambda i: (words[i][1] + words[i][3]) / 2
+    lines = []
+    for i in sorted(range(len(words)), key=mid):
+        if lines and abs(mid(i) - mid(lines[-1][0])) <= max(.004, (words[i][3] - words[i][1]) * .4):
+            lines[-1].append(i)
+        else:
+            lines.append([i])
+    out = set()
+    for line in lines:
+        line.sort(key=lambda i: words[i][0])
+        run = [line[0]]
+        for i in line[1:] + [None]:
+            if i is not None and 0 <= words[i][0] - words[run[-1]][2] <= .03:
+                run.append(i)
+                continue
+            if len(run) >= 8 and words[run[-1]][2] - words[run[0]][0] >= .4:
+                out.update(run)
+            if i is not None:
+                run = [i]
+    return out
 
 
 def locate_figures(root: Path, blocks: list[dict], layout: dict) -> dict[str, list[float]]:
