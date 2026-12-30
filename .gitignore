@@ -1,0 +1,37 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+/library/
+/config.json
+.server.json
+easyread.log*
+tests/shots/
+*.lock
+*.egg-info/
+build/
+dist/
+/outputs/
+/prefs.json
+/api_usage.json
+/limits.json
+/update.json
+.limits.json
+.prefs.json
+.models-seen.json
+/promo/
+
+# 本机工具和内部工作记录
+.claude/*
+!.claude/settings.json
+!.claude/skills/
+!.claude/hooks/
+.ruff_cache/
+/docs/tasks/
+.pytest_cache/
+.paperread-local-test/
+.agents/
+.seecode/
+
+# Internal planning documents (kept locally, never published)
+docs/personal-research-os.md

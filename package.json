@@ -1,0 +1,117 @@
+{
+  "name": "paperread-desktop",
+  "version": "2.0.0",
+  "description": "pApeR RReader: Ayla1230 personal research workspace, based on PaperRead",
+  "author": {
+    "name": "Ayla1230"
+  },
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "dev": "electron .",
+    "start": "electron .",
+    "build:backend": "python scripts/build_backend.py",
+    "dist": "npm run build:backend && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^44.5.1",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.edwardxlai.easyread",
+    "productName": "pApeR RReader",
+    "protocols": [
+      {
+        "name": "pApeR RReader",
+        "schemes": [
+          "easyread",
+          "paperread"
+        ]
+      }
+    ],
+    "asar": true,
+    "directories": {
+      "output": "dist/electron"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "icon": "electron/assets/paperread.ico",
+    "extraResources": [
+      {
+        "from": "build/backend",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "electron/assets/paperread.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "installerIcon": "electron/assets/paperread.ico",
+      "uninstallerIcon": "electron/assets/paperread.ico",
+      "artifactName": "pApeR-RReader-Setup-${version}.exe",
+      "installerLanguages": [
+        "zh_TW",
+        "en_US"
+      ],
+      "language": "1028"
+    },
+    "mac": {
+      "artifactName": "pApeR-RReader-${version}-${arch}.${ext}",
+      "icon": "electron/assets/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "publications",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "linux": {
+      "artifactName": "pApeR-RReader-${version}.${ext}",
+      "icon": "electron/assets/icon.png",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Ayla1230",
+        "repo": "pApeR-RReader"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ayla1230/pApeR-RReader.git"
+  }
+}
