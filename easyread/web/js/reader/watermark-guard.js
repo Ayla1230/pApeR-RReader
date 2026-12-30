@@ -6,7 +6,10 @@
    不刪資料、不連網、不擋任何功能。sigbox.js 裡還有一份備援檢查：只刪這個檔案的話，備援會接手。 */
 (function () {
   const NAME = "Ayla1230";
-  const SVG = (fill, op) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='190'%3E%3Ctext x='150' y='105' text-anchor='middle' transform='rotate(-24 150 95)' font-family='Georgia,serif' font-size='22' letter-spacing='3' fill='%23${fill}' fill-opacity='${op}'%3E${NAME}%3C/text%3E%3C/svg%3E")`;
+  const SVG = (fill, op) => {
+    const t = (x, y, s) => `%3Ctext x='${x}' y='${y}' text-anchor='middle' transform='rotate(-24 ${x} ${y})' font-family='Georgia,serif' font-size='22' letter-spacing='3' fill='%23${fill}' fill-opacity='${op}'%3E${s}%3C/text%3E`;
+    return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='620' height='400'%3E${t(155, 110, NAME)}${t(465, 310, "8964")}%3C/svg%3E")`;
+  };
   let tampered = false, catShown = false, baseTitle = null;
 
   function dark() {
@@ -37,7 +40,7 @@
     const set = {
       position: "fixed", inset: "0", "z-index": "0", "pointer-events": "none", "user-select": "none",
       display: "block", visibility: "visible", opacity: "1", "background-repeat": "repeat",
-      "background-image": dark() ? SVG("fff", 0.05) : SVG("000", 0.045),
+      "background-image": dark() ? SVG("fff", 0.03) : SVG("000", 0.025),
     };
     for (const [k, v] of Object.entries(set)) el.style.setProperty(k, v, "important");  // 压过别人加的 !important
   }

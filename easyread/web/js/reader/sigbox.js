@@ -117,7 +117,7 @@
     let el = document.querySelector(".watermark");
     if (!el) { el = document.createElement("div"); el.className = "watermark"; el.setAttribute("aria-hidden", "true"); document.body.prepend(el); }
     if (!(getComputedStyle(el).backgroundImage || "").includes("Ayla1230")) {
-      el.style.cssText = "position:fixed;inset:0;z-index:0;pointer-events:none;background-repeat:repeat;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='190'%3E%3Ctext x='150' y='105' text-anchor='middle' transform='rotate(-24 150 95)' font-family='Georgia,serif' font-size='22' fill='%23000' fill-opacity='0.045'%3EAyla1230%3C/text%3E%3C/svg%3E\")";
+      el.style.cssText = "position:fixed;inset:0;z-index:0;pointer-events:none;background-repeat:repeat;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='620' height='400'%3E%3Ctext x='155' y='110' text-anchor='middle' transform='rotate(-24 155 110)' font-family='Georgia,serif' font-size='22' letter-spacing='3' fill='%23000' fill-opacity='0.025'%3EAyla1230%3C/text%3E%3Ctext x='465' y='310' text-anchor='middle' transform='rotate(-24 465 310)' font-family='Georgia,serif' font-size='22' letter-spacing='3' fill='%23000' fill-opacity='0.025'%3E8964%3C/text%3E%3C/svg%3E\")";
     }
     if (!backup.copy) {
       backup.copy = true;
