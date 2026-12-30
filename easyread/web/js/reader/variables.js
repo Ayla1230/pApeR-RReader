@@ -4,7 +4,10 @@
 (function (PR) {
   "use strict";
   const S = PR.state;
-  const ROLES = [["iv", PR.t("自变数")], ["dv", PR.t("依变数")], ["med", PR.t("中介变数")], ["mod", PR.t("调节变数")], ["ctrl", PR.t("控制变数")]];
+  const ROLES = [["iv", PR.t("自变数")], ["dv", PR.t("依变数")], ["med", PR.t("中介变数")], ["mod", PR.t("调节变数（干扰变数）")], ["ctrl", PR.t("控制变数")]];
+  // 每种角色回答的问题（照统计笔记的定义）：滑鼠停在色块上看
+  const ASKS = { iv: PR.t("什么影响 Y？（原因、前因）"), dv: PR.t("被影响的是什么？（结果）"), med: PR.t("X 怎么影响 Y？X → M → Y（机制）"),
+    mod: PR.t("什么时候、对谁效果比较强？（X × W 交互作用）"), ctrl: PR.t("扣掉这些之后，X 还有效吗？（排除其他解释）") };
   const roleName = (r) => (ROLES.find((x) => x[0] === r) || [r, r])[1];
   const KEY = "pr-vars-on";
   const supported = !!(window.CSS && CSS.highlights && window.Highlight);
@@ -86,7 +89,7 @@
     if (list.length) {
       h += ROLES.map(([r, name]) => {
         const vs = list.filter((v) => v.role === r);
-        return vs.length ? '<div class="vp-role"><span class="vp-chip var-' + r + '">' + name + "</span><ul>" + vs.map((v) => "<li><b>" + PR.esc(v.zh || v.en) + "</b>" +
+        return vs.length ? '<div class="vp-role"><span class="vp-chip var-' + r + '" title="' + PR.esc(ASKS[r]) + '">' + name + '</span><span class="vp-ask">' + PR.esc(ASKS[r]) + "</span><ul>" + vs.map((v) => "<li><b>" + PR.esc(v.zh || v.en) + "</b>" +
           (v.zh && v.en && v.zh !== v.en ? ' <span lang="en">' + PR.esc(v.en) + "</span>" : "") + (v.abbr ? ' <em>' + PR.esc(v.abbr) + "</em>" : "") + "</li>").join("") + "</ul></div>" : "";
       }).join("");
       h += '<p class="vp-foot">' + PR.t("由 AI 依研究架构和假设判断，可能有误；以论文为准。") + "</p>";

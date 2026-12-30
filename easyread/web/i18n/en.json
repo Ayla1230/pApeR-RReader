@@ -2271,5 +2271,11 @@
   "请先安装并启动 Ollama，pApeR RReader 会载入已下载的模型。": "Install and start Ollama first. pApeR RReader will load the models already installed on this computer.",
   "跨論文比較可能需要較久；你可以關閉此視窗，繼續使用 pApeR RReader，完成後會通知你。": "Cross-paper comparison may take longer. You can close this window and keep using pApeR RReader; you will be notified when it is done.",
   "这是 pApeR RReader 的在线演示。你在这里做的划线和笔记只存在这个浏览器里，别人看不到。装到自己电脑上，就能导入任意论文、后台翻译、边读边问 AI。": "This is the pApeR RReader online demo. Highlights and notes you make here stay in this browser and no one else can see them. Install it on your computer to import any paper, translate in the background, and Ask AI as you read.",
-  "链接的 PDF 必须在 pApeR RReader 文献库之外": "The linked PDF must be outside the pApeR RReader library"
+  "链接的 PDF 必须在 pApeR RReader 文献库之外": "The linked PDF must be outside the pApeR RReader library",
+  "调节变数（干扰变数）": "Moderator",
+  "什么影响 Y？（原因、前因）": "What affects Y? (cause, antecedent)",
+  "被影响的是什么？（结果）": "What is affected? (outcome)",
+  "X 怎么影响 Y？X → M → Y（机制）": "How does X affect Y? X → M → Y (mechanism)",
+  "什么时候、对谁效果比较强？（X × W 交互作用）": "When, or for whom, is the effect stronger? (X × W interaction)",
+  "扣掉这些之后，X 还有效吗？（排除其他解释）": "Does X still matter after these are accounted for? (rule out other explanations)"
 }

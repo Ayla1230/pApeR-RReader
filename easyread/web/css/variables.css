@@ -34,3 +34,6 @@
 #varTip b { color: inherit; }
 #varTip span { opacity: .75; }
 @media print { #varPop, #varTip { display: none !important; } }
+.vp-ask { grid-column: 2; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.vp-role > .vp-chip { grid-row: span 2; justify-self: start; }
+.vp-role > ul { grid-column: 2; }
