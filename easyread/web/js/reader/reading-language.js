@@ -125,6 +125,7 @@
       title.lang = first ? orig : "";
       secondary.lang = first ? "" : orig;
     }
+    document.body.classList.toggle("lead-original", PR.readingView() === "original");  // 只看原文：表格改显示原文截图（reader.css）
     const description = PR.$(".reading-language-description");
     if (description && !document.body.classList.contains("en-only") && !((S.paper.translation || {}).en_pages || []).length) {
       const v = PR.readingView();

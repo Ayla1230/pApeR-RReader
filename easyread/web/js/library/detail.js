@@ -208,6 +208,13 @@
       { label: PR.t("复制 BibTeX"), icon: "copy", fn: () => copy(PR.cite(i, "bibtex"), " BibTeX") },
       { label: PR.t("导出离线 HTML（可发给别人）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export"; } },
       { label: PR.t("导出手机版（只读，体积小）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export?mobile=1"; } },
+      ...(window.easyreadDesktop && window.easyreadDesktop.phonePdf ? [{ label: PR.t("导出 iPhone 版 PDF（点开就能看）"), icon: "download", fn: async () => {
+        PR.toast(PR.t("正在排版成 PDF…"));
+        try {
+          const r = await window.easyreadDesktop.phonePdf({ id, filename: (i.short_zh || i.title_zh || i.title_en || id).replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + PR.t("-iPhone版.pdf") });
+          if (r && !r.canceled) PR.toast(PR.t("已存好 PDF"));
+        } catch (e) { PR.toast(PR.t("PDF 匯出失敗：{msg}", { msg: e.message || e })); }
+      } }] : []),
       { label: PR.t("打开所在文件夹"), icon: "folder", fn: () => PR.api("/api/p/" + id + "/reveal", { method: "POST", body: {} }).catch((e) => PR.toast(PR.esc(e.message))) },
       { label: PR.t("全部重新翻译"), icon: "redo", fn: () => retranslateAll(i) },
       { label: PR.t("翻译记录"), icon: "log", fn: async () => { const r = await PR.api("/api/p/" + id + "/log"); PR.showText(PR.t("翻译记录"), r.text); } },

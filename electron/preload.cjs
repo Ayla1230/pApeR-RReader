@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("easyreadDesktop", {
   pickFolder: () => ipcRenderer.invoke("easyread:pick-folder"),
   saveFile: (options) => ipcRenderer.invoke("easyread:save-file", options),
   relaunch: () => ipcRenderer.invoke("easyread:relaunch"),
+  phonePdf: (options) => ipcRenderer.invoke("easyread:phone-pdf", options),
   updateState: () => ipcRenderer.invoke("easyread:update-state"),
   downloadUpdate: () => ipcRenderer.invoke("easyread:update-download"),
   installUpdate: () => ipcRenderer.invoke("easyread:update-install"),

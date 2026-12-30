@@ -443,6 +443,13 @@ body.no-sigbox .sig-box { display: none; }
 .fl-ov { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0 .15em; overflow: hidden;
   background: #fff; color: #111; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .04); font-size: 12px; line-height: 1.15; font-family: inherit; font-weight: inherit; letter-spacing: inherit; white-space: nowrap; cursor: help; }
 .fl-ov.tall { writing-mode: vertical-rl; white-space: nowrap; }
-.fl-ov { text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.fl-ov { text-align: center; word-break: keep-all; overflow-wrap: anywhere; box-sizing: content-box; padding: 1px 3px; margin: -1px 0 0 -3px; }  /* 粗体原文常比字框宽一点：白底往外多盖一些 */
 .fl-ov .katex { font-size: 1em; }
 @media (max-width: 760px) { .fig-pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* 原文表格截图：双语或展开原文时显示在中文表格下面；只看原文时取代中文表格 */
+.tbl-orig-img { display: none; margin: .6em 0 .2em; padding: .5em; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+.tbl-orig-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.tbl-orig-tag { font: 12px/1.4 var(--ui); color: var(--ink-3); margin-bottom: .35em; }
+body.mode-bi .tbl-orig-img, .blk.show-en .tbl-orig-img, body.lead-original .tbl-orig-img { display: block; }
+body.lead-original:not(.mode-bi) .blk:has(.tbl-orig-img) .tbl-wrap, body.lead-original:not(.mode-bi) .tbl-orig-tag { display: none; }

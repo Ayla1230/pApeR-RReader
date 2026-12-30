@@ -108,8 +108,11 @@
         const style = () => "";  // 表格一律靠左、垂直置中（reader.css），不照模型给的 align
         const head = head0.map((r) => "<tr>" + r.map((c, i) => "<th" + style(i) + ">" + cell(c) + "</th>").join("") + "</tr>").join("");
         const rows = rows0.map((r) => "<tr>" + r.map((c, i) => "<td" + style(i) + ">" + cell(c) + "</td>").join("") + "</tr>").join("");
-        table = '<div class="tbl-wrap"><table class="tbl"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table></div>" +
-          '<button class="tbl-orig link" data-t="page">' + PR.t("对照原文第 {n} 页的原表", { n: b.page }) + "</button>";
+        table = '<div class="tbl-wrap"><table class="tbl"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table></div>";
+        // 从原页截下来的原文表格：双语时放在中文表格下面，只看原文时取代中文表格
+        const orig = b.orig_src ? '<div class="tbl-orig-img"><div class="tbl-orig-tag">' + PR.t("原文表格") + '</div><img src="' + PR.imageUrl(b.orig_src) + '" alt="" loading="lazy"></div>' : "";
+        table += orig;
+        table += '<button class="tbl-orig link" data-t="page">' + PR.t("对照原文第 {n} 页的原表", { n: b.page }) + "</button>";
       }
       return b.caption_pos === "above" ? captionHtml(b) + table : table + captionHtml(b);
     },

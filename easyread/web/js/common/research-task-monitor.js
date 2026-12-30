@@ -78,9 +78,9 @@
     const focusedAction = wasVisible ? ["continue", "cancel", "view", "retry"].find((name) =>
       document.activeElement?.hasAttribute("data-task-" + name)) : "";
     const isPath = taskType(task) === "path", isMindmap = taskType(task) === "mindmap", running = active(task);
-    const runningHelp = isPath ? PR.t("你可以關閉此視窗，繼續使用 PaperRead；完成後會通知你。")
-      : isMindmap ? PR.t("心智圖整理可能需要較久；你可以關閉此視窗，繼續使用 PaperRead，完成後會通知你。")
-      : PR.t("跨論文比較可能需要較久；你可以關閉此視窗，繼續使用 PaperRead，完成後會通知你。");
+    const runningHelp = isPath ? PR.t("你可以關閉此視窗，繼續使用 pApeR RReader；完成後會通知你。")
+      : isMindmap ? PR.t("心智圖整理可能需要較久；你可以關閉此視窗，繼續使用 pApeR RReader，完成後會通知你。")
+      : PR.t("跨論文比較可能需要較久；你可以關閉此視窗，繼續使用 pApeR RReader，完成後會通知你。");
     let title = running ? (isPath ? PR.t("正在分析閱讀路徑") : isMindmap ? PR.t("正在整理論文心智圖…") : PR.t("正在整理跨論文比較…"))
       : task.state === "completed" ? (isPath ? PR.t("閱讀路徑已完成") : isMindmap ? PR.t("論文心智圖已完成") : PR.t("跨論文比較已完成"))
       : task.state === "cancelled" ? PR.t("分析已取消")

@@ -208,9 +208,36 @@ def _pending(ws):
     return out
 
 
+def _table_pending(ws):
+    """已经重排成中文的表格：从原页截一张原文表格（orig_src），对照模式下放在译文表格旁边看原文。"""
+    layout = ws.load("layout") or {}
+    out = []
+    for b in (ws.load("paper") or {}).get("blocks", []):
+        if b.get("type") != "table" or not (b.get("head") or b.get("rows")):
+            continue
+        loc = layout.get(b.get("id")) or {}
+        if loc.get("src") not in ("graphic", "caption", "manual"):
+            continue  # 只找到题注、没撑开成表格范围
+        box = figure_box(loc.get("box"))
+        page = loc.get("page")
+        if not box or not isinstance(page, int) or page < 1:
+            continue
+        box = _display_box(box, loc, layout, page) or box
+        if box[2] - box[0] < 0.1 or box[3] - box[1] < 0.03:
+            continue
+        try:
+            rel = _crop_path(ws.root, page, box)
+        except OSError:
+            continue
+        if b.get("orig_src") == rel and (ws.root / rel).is_file():
+            continue
+        out.append((b, page, box))
+    return out
+
+
 def missing(ws) -> list[tuple[str, int, list[float]]]:
-    """需要补截或更新自动截图的图块：[(块 id, 页码, 框)]。"""
-    return [(b["id"], page, box) for b, page, box in _pending(ws)]
+    """需要补截或更新自动截图的图块（和原文表格）：[(块 id, 页码, 框)]。"""
+    return [(b["id"], page, box) for b, page, box in _pending(ws) + _table_pending(ws)]
 
 
 def fill(ws) -> int:
@@ -222,6 +249,23 @@ def fill(ws) -> int:
             boxes[block["id"]] = box
         except Exception:  # noqa: BLE001
             log.exception("截图失败 %s %s", ws.root, block["id"])
+    tables = {}
+    for block, page, box in _table_pending(ws):
+        try:
+            tables[block["id"]] = (block, crop(ws.root, page, box), box)
+        except Exception:  # noqa: BLE001
+            log.exception("截原文表格失败 %s %s", ws.root, block["id"])
+    if tables:
+        def apply_tables(paper):
+            count = 0
+            for b in paper.get("blocks", []):
+                previous, src, box = tables.get(b.get("id"), (None, None, None))
+                if previous is not None and b.get("head") == previous.get("head") and b.get("rows") == previous.get("rows"):
+                    b["orig_src"] = src
+                    b["orig_crop"] = [round(float(v), 4) for v in box]
+                    count += 1
+            return count
+        ws.update("paper", apply_tables)
     if done:
         def apply(paper):
             count = 0

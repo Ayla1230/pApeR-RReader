@@ -246,7 +246,7 @@ def _index_easyread(db: sqlite3.Connection, lib, encoder, cancel_event=None, pro
         except (OSError, ValueError, KeyError, sqlite3.Error) as error:
             errors.append(f"{ws.id}: {error}"[:260])
         if progress:
-            progress("indexing-papers", start + position, total, tr("索引 PaperRead 論文 {done}/{total}", done=position, total=len(workspaces)))
+            progress("indexing-papers", start + position, total, tr("索引 pApeR RReader 論文 {done}/{total}", done=position, total=len(workspaces)))
     cancelled = cancel_event and cancel_event.is_set()
     removed = [] if cancelled else [row[0] for row in db.execute("SELECT path FROM files WHERE path LIKE 'easyread/%'") if row[0] not in seen]
     for rel in removed:

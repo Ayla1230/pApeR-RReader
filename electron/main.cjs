@@ -221,6 +221,48 @@ ipcMain.handle("easyread:save-file", async (event, options = {}) => {
   await fs.promises.writeFile(result.filePath, Buffer.from(encoded, "base64"));
   return { canceled: false, path: result.filePath };
 });
+// Ayla1230：iPhone 版 PDF。iPhone「檔案」預覽網頁不執行程式，手機版 HTML 打不開；
+// 這裡在看不見的視窗裡把手機版排好，印成手機尺寸的 PDF，iPhone 點開就能看。
+ipcMain.handle("easyread:phone-pdf", async (event, options = {}) => {
+  trustedWindow(event);
+  const id = String(options.id || "");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("論文編號無效");
+  const html = await new Promise((resolve, reject) => {
+    http.get(new URL(`/api/p/${id}/export?mobile=1`, backendUrl), res => {
+      if (res.statusCode !== 200) { res.resume(); reject(new Error(`匯出失敗（${res.statusCode}）`)); return; }
+      const chunks = [];
+      res.on("data", c => chunks.push(c));
+      res.on("end", () => resolve(Buffer.concat(chunks)));
+    }).on("error", reject);
+  });
+  const tmp = path.join(os.tmpdir(), `rreader-phone-${process.pid}-${Date.now()}.html`);
+  await fs.promises.writeFile(tmp, html);
+  const win = new BrowserWindow({ show: false, width: 430, height: 900, webPreferences: { offscreen: true, javascript: true, sandbox: true } });
+  try {
+    await win.loadFile(tmp);
+    // 等正文、公式和圖都排好
+    for (let i = 0; i < 60; i++) {
+      const ready = await win.webContents.executeJavaScript(
+        "!!document.querySelector('#paper .blk') && [...document.images].every(img => img.complete)", true).catch(() => false);
+      if (ready) break;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    await new Promise(r => setTimeout(r, 800));
+    const pdf = await win.webContents.printToPDF({
+      pageSize: { width: 4.3, height: 8.6 },  // 手機直式比例（英吋）
+      margins: { marginType: "custom", top: 0.3, bottom: 0.3, left: 0.25, right: 0.25 },
+      printBackground: true,
+    });
+    const filename = (typeof options.filename === "string" && options.filename.trim()) || "paper-phone.pdf";
+    const result = await dialog.showSaveDialog(mainWindow, { defaultPath: filename, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    await fs.promises.writeFile(result.filePath, pdf);
+    return { canceled: false, path: result.filePath };
+  } finally {
+    win.destroy();
+    fs.promises.unlink(tmp).catch(() => {});
+  }
+});
 ipcMain.handle("easyread:relaunch", async event => {
   trustedWindow(event);
   await stopBackendGracefully();
