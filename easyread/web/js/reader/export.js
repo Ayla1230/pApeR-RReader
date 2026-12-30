@@ -4,9 +4,9 @@
   const S = PR.state;
   const KINDS = [
     ["paper", PR.t("论文笔记（整篇的感悟）")], ["note", PR.t("我的筆記")], ["highlight", PR.t("我的劃線")], ["question", PR.t("我的問題")],
-    ["ai", PR.t("AI 的回答和解释（页边）")], ["chat", PR.t("问 AI 的对话记录")], ["quote", PR.t("每条附上原文引用")], ["mindmap", PR.t("論文心智圖")],
+    ["ai", PR.t("AI 的回答和解释（页边）")], ["chat", PR.t("问 AI 的对话记录")], ["quote", PR.t("每条附上原文引用")],
   ];
-  const EXPORT_ORDER = ["paper", "note", "highlight", "question", "ai", "chat", "mindmap"];
+  const EXPORT_ORDER = ["paper", "note", "highlight", "question", "ai", "chat"];  // 心智圖已換成研究架構圖（研究脈絡面板可下載）
 
   function counts() {
     const notes = PR.myNotes();
@@ -95,6 +95,7 @@
     const dlg = PR.$("#readerDlg"), pick = {};
     PR.$$('[data-exp]', dlg).forEach((input) => { pick[input.dataset.exp] = input.checked; });
     const order = EXPORT_ORDER;
+    pick.mindmap = false;  // 心智圖已拿掉，舊設定勾過也不再匯出
     PR.ls.set("easyread-export", pick);
     let chat = [];
     if (pick.chat) {

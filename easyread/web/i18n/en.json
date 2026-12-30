@@ -218,7 +218,7 @@
   "不翻译：模型只把公式、表格、段落排好，正文就是英文，比翻译省用量；想看译文了随时点“翻译成{lang}”": "No translation: the model only lays out formulas, tables and paragraphs, and the text stays in English. Uses less quota than translating; click “Translate to {lang}” anytime later",
   "不认识的模型来源：{engine}": "Unknown model source: {engine}",
   "丢掉": "Discard",
-  "中文": "Chinese",
+  "中文": "中文",
   "从接口读出它支持的全部模型": "Fetch all models the API supports",
   "从源码运行的：下载新版 zip 解压后双击 start.cmd（macOS / Linux 运行 ./start.sh），或者在项目目录里 git pull；用 pip 装的：pip install -U easyread。论文和设置在数据目录里，不受影响。": "Running PaperRead from source: download the new zip, unzip it and double-click start.cmd (on macOS / Linux run ./start.sh), or run git pull in the project folder. Papers and settings live in the data folder and are not affected.",
   "付费": "Paid",
@@ -2277,5 +2277,16 @@
   "被影响的是什么？（结果）": "What is affected? (outcome)",
   "X 怎么影响 Y？X → M → Y（机制）": "How does X affect Y? X → M → Y (mechanism)",
   "什么时候、对谁效果比较强？（X × W 交互作用）": "When, or for whom, is the effect stronger? (X × W interaction)",
-  "扣掉这些之后，X 还有效吗？（排除其他解释）": "Does X still matter after these are accounted for? (rule out other explanations)"
+  "扣掉这些之后，X 还有效吗？（排除其他解释）": "Does X still matter after these are accounted for? (rule out other explanations)",
+  "已存好架构图": "Framework diagram saved",
+  "按下面的按钮，AI 会先找出研究变数，再画成架构图。": "Press the button below: AI finds the research variables, then draws the framework.",
+  "控制变数：": "Control Variables:",
+  "正在找研究变数…": "Finding research variables…",
+  "画出架构图": "Draw framework",
+  "还没画架构图": "No framework diagram yet",
+  "重新找变数并重画": "Find variables again and redraw",
+  "研究架構圖": "Research framework",
+  "依論文的研究變數畫出自變數、依變數、中介、調節和控制變數的關係。": "Draws how the paper's independent, dependent, mediating, moderating and control variables relate.",
+  "下載圖檔（SVG）": "Download (SVG)",
+  "-架构图.svg": "-framework.svg"
 }

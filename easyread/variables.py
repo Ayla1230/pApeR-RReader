@@ -56,7 +56,14 @@ def normalize(raw) -> list[dict]:
             t = re.sub(r"\s+", " ", str(t or "")).strip()[:80]
             if len(t) >= 2 and t.casefold() not in {x.casefold() for x in terms}:
                 terms.append(t)
-        out.append({"role": role, "en": en, "zh": zh, "abbr": abbr, "terms": terms[:12]})
+        entry = {"role": role, "en": en, "zh": zh, "abbr": abbr, "terms": terms[:12]}
+        hyp = str(item.get("hyp") or "").strip()[:20]
+        if hyp:
+            entry["hyp"] = hyp  # 架构图上箭头旁标的假设编号
+        path = str(item.get("path") or "").strip().lower()
+        if role == "mod" and path in ("iv-dv", "iv-med", "med-dv"):
+            entry["path"] = path  # 架构图上调节箭头指向哪一条路径
+        out.append(entry)
         if len(out) >= MAX_VARS:
             break
     return out
@@ -95,10 +102,13 @@ def prompt(paper: dict, target: str) -> str:
         "只列作者在研究架構、假設、模型或迴歸式裡真的使用的變數；同一個變數在不同假設裡角色不同時，以研究架構圖或主要模型為準。"  # i18n-ok
         "不是實證研究、沒有這類變數時，回傳空的 variables。\n"  # i18n-ok
         f"每個變數給：role、en（原文全名）、zh（{name}譯名，與學界常用譯法一致）、abbr（文中用的縮寫，沒有就留空）、"  # i18n-ok
-        "terms（這個變數在原文和譯文裡會出現的其他寫法，例如單數複數、簡稱、構面名稱；不要放太籠統、會誤標其他東西的詞）。\n"  # i18n-ok
+        "terms（這個變數在原文和譯文裡會出現的其他寫法，例如單數複數、簡稱、構面名稱；不要放太籠統、會誤標其他東西的詞）；"  # i18n-ok
+        "hyp（對應的假設編號，例如自變數的主效果 H1、調節 H2；沒有就留空）；"  # i18n-ok
+        "調節變數另給 path，寫它調節哪一條路徑：iv-dv（自變數→依變數，最常見）、iv-med（自變數→中介）、med-dv（中介→依變數）。\n"  # i18n-ok
         "只輸出一個 JSON 物件，不要任何別的文字：\n"  # i18n-ok
         '{"variables": [{"role": "iv", "en": "Perceived behavioral control", "zh": "知覺行為控制", "abbr": "PBC", "terms": ["behavioral control"]}, '  # i18n-ok
-        '{"role": "dv", "en": "Adoption intention", "zh": "採用意願", "abbr": "", "terms": ["intention to adopt", "採用意圖"]}]}\n\n'  # i18n-ok
+        '{"role": "dv", "en": "Adoption intention", "zh": "採用意願", "abbr": "", "terms": ["intention to adopt", "採用意圖"]}, '  # i18n-ok
+        '{"role": "mod", "en": "Farm size", "zh": "農場規模", "abbr": "", "terms": [], "hyp": "H4", "path": "iv-dv"}]}\n\n'  # i18n-ok
         "===== 論文原文 =====\n" + _text(paper)  # i18n-ok
     )
 

@@ -204,3 +204,10 @@ html[data-theme="dark"] .map-container me-parent me-epd,
   opacity: 1 !important;
   transform: scale(1.15);
 }
+
+/* 研究架構圖（取代心智圖） */
+.rp-framework { margin: 8px 0; border: 1px solid var(--rule); border-radius: 10px; background: #fff; overflow: auto; }
+.rp-framework svg { display: block; width: 100%; height: auto; }
+.rp-framework .rp-map-empty { padding: 18px; color: var(--ink-2); background: var(--surface); }
+.rp-fw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-fw-lang button { font-size: 12px; padding: 2px 8px; }
