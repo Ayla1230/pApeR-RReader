@@ -1,292 +1,248 @@
-/* 研究架構圖：依「研究变数」（variables.py）画出自变数 → 依变数、中介、调节、控制变数的关系。
-   取代原本的论文心智图（研究脉络面板）。画法参考论文常见的架构图：
-   自变数在左、依变数在右，中介夹在中间（X → M → Y），调节变数的箭头指向它调节的那条路径，控制变数列在右下角的框里。
-   PR.framework.svg(items, lang) 回传 SVG 字串；PR.framework.mount(panel) 接到研究脉络面板。 */
+/* 研究架构图：依「研究变数」（variables.py）画出自变数、依变数、中介、调节、控制变数的关系。
+   取代原本的论文心智图（研究脉络面板）。AI 会列出每一条箭头（links）；没有箭头的旧资料，依角色补上常见的箭头。
+   排法照统计笔记的图：没有箭头指向的放最左，往右一层一层排；被直接效果跨过去的中介抬到上面（三角形），
+   调节变数的箭头指向它调节的那条路径，控制变数列在右下角的虚线框。
+   PR.framework.svg(items, lang, variables) 回传 SVG 字串；PR.framework.mount(panel) 接到研究脉络面板。 */
 (function (PR) {
   "use strict";
   const S = PR.state;
   const NS = "http://www.w3.org/2000/svg";
-  const W = 760, BOX = 168, PAD = 10, LINE = 19, FONT = 14;
+  // 外观：细线、圆角、淡底色，像期刊里的架构图
+  const INK = "#22272e", LINE = "#4a5058", MUTED = "#6b7280", FONT = 14, LH = 19, PAD = 28;
+  const FILL = { iv: "#ffffff", dv: "#ffffff", med: "#eef3f9", mod: "#fbf4e8" };
   let lang = (() => { try { return localStorage.getItem("pr-fw-lang") || "zh"; } catch (e) { return "zh"; } })();
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const cjk = (ch) => /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(ch);
-  const textWidth = (s) => [...s].reduce((n, ch) => n + (cjk(ch) ? FONT : FONT * 0.56), 0);
+  const textWidth = (s, size = FONT) => [...String(s)].reduce((n, ch) => n + (cjk(ch) ? size : size * 0.57), 0);
 
-  // 依框宽断行：中文逐字、英文按词
-  function wrap(text, width) {
+  // 依宽度断行：中文逐字、英文按词
+  function wrap(text, width, size = FONT) {
     const lines = [];
     let cur = "";
     const tokens = String(text).match(/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|\s+/g) || [];
     for (const t of tokens) {
       if (/^\s+$/.test(t)) { if (cur) cur += " "; continue; }
       const next = cur + t;
-      if (textWidth(next.trim()) > width && cur.trim()) { lines.push(cur.trim()); cur = t; } else cur = next;
+      if (textWidth(next.trim(), size) > width && cur.trim()) { lines.push(cur.trim()); cur = t; } else cur = next;
     }
     if (cur.trim()) lines.push(cur.trim());
     return lines.length ? lines : [""];
   }
 
-  const label_ = (v) => (lang === "en" ? (v.en || v.zh) : (v.zh || v.en)) || "";
+  const name = (v) => (lang === "en" ? (v.en || v.zh) : (v.zh || v.en)) || "";
 
-  function box(v, x, y, opt = {}) {
-    const lines = wrap(label_(v), BOX - PAD * 2);
-    const h = Math.max(48, lines.length * LINE + PAD * 2);
-    return { v, x, y, w: BOX, h, lines, fill: opt.fill || "#fff", bold: !!opt.bold };
+  // 框的宽度跟着字：最窄 128、最宽 196，太长就换行
+  function makeBox(v) {
+    const raw = name(v);
+    const w = Math.max(128, Math.min(196, textWidth(raw) + 36));
+    const lines = wrap(raw, w - 28);
+    const h = Math.max(46, lines.length * LH + 24);
+    return { v, x: 0, y: 0, w, h, lines, fill: FILL[v.role] || "#fff" };
   }
   const cx = (b) => b.x + b.w / 2, cy = (b) => b.y + b.h / 2;
 
   function drawBox(b) {
-    const top = b.y + b.h / 2 - (b.lines.length * LINE) / 2 + LINE * 0.72;
-    return '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="8" fill="' + b.fill + '" stroke="#222" stroke-width="2"/>' +
-      '<text text-anchor="middle" font-size="' + FONT + '"' + (b.bold ? ' font-weight="700"' : ' font-weight="600"') + ">" +
-      b.lines.map((l, i) => '<tspan x="' + cx(b) + '" y="' + (top + i * LINE) + '">' + esc(l) + "</tspan>").join("") + "</text>";
+    const top = cy(b) - (b.lines.length * LH) / 2 + LH * 0.73;
+    return '<rect x="' + b.x.toFixed(1) + '" y="' + b.y.toFixed(1) + '" width="' + b.w.toFixed(1) + '" height="' + b.h.toFixed(1) +
+      '" rx="10" fill="' + b.fill + '" stroke="' + INK + '" stroke-width="1.4"/>' +
+      '<text text-anchor="middle" font-size="' + FONT + '" font-weight="600" fill="' + INK + '">' +
+      b.lines.map((l, i) => '<tspan x="' + cx(b).toFixed(1) + '" y="' + (top + i * LH).toFixed(1) + '">' + esc(l) + "</tspan>").join("") + "</text>";
   }
 
-  // 框边上朝向 (tx, ty) 的点：箭头从框边出发、停在框边
+  // 框边上朝向 (tx, ty) 的点
   function edge(b, tx, ty) {
     const dx = tx - cx(b), dy = ty - cy(b);
     if (!dx && !dy) return [cx(b), cy(b)];
-    const sx = dx ? (b.w / 2) / Math.abs(dx) : Infinity, sy = dy ? (b.h / 2) / Math.abs(dy) : Infinity;
-    const s = Math.min(sx, sy);
+    const s = Math.min(dx ? (b.w / 2) / Math.abs(dx) : Infinity, dy ? (b.h / 2) / Math.abs(dy) : Infinity);
     return [cx(b) + dx * s, cy(b) + dy * s];
   }
-  const arrow = (x1, y1, x2, y2, dashed) => '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
-    '" stroke="#222" stroke-width="2"' + (dashed ? ' stroke-dasharray="6 5"' : "") + ' marker-end="url(#fw-arrow)"/>';
-  const hyp = (x, y, text) => text ? '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="13" text-anchor="middle" fill="#333">' + esc(text) + "</text>" : "";
+  const line = (x1, y1, x2, y2) => '<path d="M' + x1.toFixed(1) + " " + y1.toFixed(1) + "L" + x2.toFixed(1) + " " + y2.toFixed(1) +
+    '" fill="none" stroke="' + LINE + '" stroke-width="1.35" marker-end="url(#fw-arrow)"/>';
+  // 假设编号：白底小圆角标签，压在线上，不会和线搅在一起
+  function tag(x, y, text) {
+    if (!text) return "";
+    const w = textWidth(text, 11.5) + 12;
+    return '<rect x="' + (x - w / 2).toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" width="' + w.toFixed(1) + '" height="18" rx="9" fill="#fff" stroke="#cfd4da"/>' +
+      '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="' + LINE + '">' + esc(text) + "</text>";
+  }
+
+  // 旧资料没有箭头：依角色补上常见的架构
+  function guessLinks(items) {
+    const idx = (r) => items.map((v, i) => (v.role === r ? i : -1)).filter((i) => i >= 0);
+    const ivs = idx("iv"), dvs = idx("dv"), meds = idx("med"), mods = idx("mod");
+    const links = [];
+    if (meds.length) {
+      ivs.forEach((a) => meds.forEach((m) => links.push({ kind: "effect", from: a, to: m, hyp: items[a].hyp })));
+      meds.forEach((m) => dvs.forEach((b) => links.push({ kind: "effect", from: m, to: b, hyp: items[m].hyp })));
+      ivs.forEach((a) => dvs.forEach((b) => links.push({ kind: "effect", from: a, to: b })));
+    } else ivs.forEach((a) => dvs.forEach((b) => links.push({ kind: "effect", from: a, to: b, hyp: items[a].hyp })));
+    mods.forEach((w) => {
+      const p = items[w].path || "";
+      const on = p === "med-dv" && meds.length && dvs.length ? [meds[0], dvs[0]] : p === "iv-med" && meds.length && ivs.length ? [ivs[0], meds[0]] : [ivs[0], dvs[0]];
+      if (on[0] != null && on[1] != null) links.push({ kind: "moderate", from: w, on, hyp: items[w].hyp });
+    });
+    return links;
+  }
 
   function svg(items, l, extra) {
     if (l) lang = l;
-    const links = extra && Array.isArray(extra.links) ? extra.links : [];
-    if (links.some((x) => x.kind === "effect")) {
-      const out = graphSvg(items, links, extra.structure_label || "");
-      if (out) return out;
-    }
-    const by = (r) => items.filter((v) => v.role === r);
-    const ivs = by("iv"), dvs = by("dv"), meds = by("med"), mods = by("mod"), ctrls = by("ctrl");
-    if (!ivs.length && !dvs.length) return "";
-    const parts = [];
-    const xL = 30, xR = W - 30 - BOX, xM = (W - BOX) / 2;
-    // 调节变数分两组：调节中介路径的放上面，调节主效果的放下面（没说就放主效果）
-    const modTop = meds.length ? mods.filter((m) => /med/.test(m.path || "")) : mods.filter((_, i) => i % 2 === 0);
-    const modBottom = mods.filter((m) => !modTop.includes(m));
-    // 排法照统计笔记的图：中介放在 X、Y 上方中间（三角形，X → M → Y，直接效果 c′ 是底下那条），
-    // 调节变数的箭头指向它调节的路径；调节中介路径的放最上面，调节主效果的放下面。
-    let y = 24;
-    const topBoxes = modTop.map((m) => box(m, 0, y, { fill: "#eef3f8" }));
-    y += topBoxes.length ? Math.max(...topBoxes.map((b) => b.h)) + 54 : 0;
-    const medBoxes = meds.map((m) => box(m, 0, y, { fill: "#eef3f8" }));
-    medBoxes.forEach((b, i) => { b.x = xM + (i - (medBoxes.length - 1) / 2) * (BOX + 24); });
-    y += medBoxes.length ? Math.max(...medBoxes.map((b) => b.h)) + 64 : 0;
-    const ivBoxes = ivs.map((v) => box(v, xL, 0, { fill: "#e6e6e6", bold: true }));
-    const dvBoxes = dvs.map((v) => box(v, xR, 0, { fill: "#e6e6e6", bold: true }));
-    const stack = (bs) => { let yy = 0; bs.forEach((b) => { b.y = yy; yy += b.h + 26; }); return bs.length ? yy - 26 : 0; };
-    const hL = stack(ivBoxes), hR = stack(dvBoxes), mainH = Math.max(hL, hR, 48);
-    ivBoxes.forEach((b) => { b.y += y + (mainH - hL) / 2; });
-    dvBoxes.forEach((b) => { b.y += y + (mainH - hR) / 2; });
-    const mainY = y + mainH / 2;
-    y += mainH + 56;
-    const botBoxes = modBottom.map((m) => box(m, 0, y, { fill: "#eef3f8" }));
-    const botH = botBoxes.length ? Math.max(...botBoxes.map((b) => b.h)) : 0;
-    y += botH;
-
-    const paths = {};
-    const right = (b) => [b.x + b.w, cy(b)], left = (b) => [b.x, cy(b)];
-    const one = ivBoxes.length === 1 && dvBoxes.length === 1 && medBoxes.length === 1;
-    // 直接效果（有中介时是 c′）：自变数右边 → 依变数左边
-    ivBoxes.forEach((a, ai) => dvBoxes.forEach((b) => {
-      const [x1, y1] = right(a), x2 = b.x, y2 = cy(b) + (ai - (ivBoxes.length - 1) / 2) * 9;  // 多条箭头别挤在同一点
-      parts.push(arrow(x1, y1, x2, y2));
-      paths["iv-dv"] = paths["iv-dv"] || [(x1 + x2) / 2, (y1 + y2) / 2];
-      if (dvBoxes.length === 1 && (a.v.hyp || one)) parts.push(hyp(medBoxes.length ? (x1 + x2) / 2 : x1 + 44, y1 + (medBoxes.length ? 18 : -8), a.v.hyp && !medBoxes.length ? a.v.hyp : one ? "c′" : ""));
-    }));
-    // 中介：X → M（a）、M → Y（b）
-    for (const m of medBoxes) {
-      for (const [ai, a] of ivBoxes.entries()) {
-        const [x1, y1] = right(a), x2 = m.x + 14 + ai * 12, y2 = m.y + m.h;
-        parts.push(arrow(x1, y1, x2, y2));
-        paths["iv-med"] = paths["iv-med"] || [(x1 + x2) / 2, (y1 + y2) / 2];
-        if (one) parts.push(hyp((x1 + x2) / 2 - 12, (y1 + y2) / 2 - 6, a.v.hyp || "a"));
-      }
-      for (const b of dvBoxes) {
-        const x1 = m.x + m.w - 14, y1 = m.y + m.h, [x2, y2] = left(b);
-        parts.push(arrow(x1, y1, x2, y2));
-        paths["med-dv"] = paths["med-dv"] || [(x1 + x2) / 2, (y1 + y2) / 2];
-        if (one || m.v.hyp) parts.push(hyp(x1 + (x2 - x1) * 0.3 - 16, y1 + (y2 - y1) * 0.3 + 14, m.v.hyp || "b"));  // 靠近中介这头，别和调节箭头撞在一起
-      }
-    }
-    // 调节：框放在它调节的路径中点的正上方／正下方，箭头指向那条路径
-    const placeMods = (bs, above) => {
-      const groups = {};
-      bs.forEach((b) => { const k = /med-dv/.test(b.v.path || "") && paths["med-dv"] ? "med-dv" : /iv-med|med/.test(b.v.path || "") && paths["iv-med"] ? "iv-med" : "iv-dv"; (groups[k] = groups[k] || []).push(b); });
-      for (const [k, list] of Object.entries(groups)) {
-        const [px, py] = paths[k] || [W / 2, mainY];
-        list.forEach((b, i) => {
-          b.x = Math.max(8, Math.min(W - 8 - b.w, px - b.w / 2 + (i - (list.length - 1) / 2) * (b.w + 20)));
-          const [x1, y1] = edge(b, px, py);
-          parts.push(arrow(x1, y1, px + (i - (list.length - 1) / 2) * 14, py + (above ? -3 : 3)));
-          if (b.v.hyp) parts.push(hyp(px + 34, (above ? (y1 + py) / 2 : (y1 + py) / 2) + 4, b.v.hyp));
-        });
-      }
-    };
-    placeMods(topBoxes, true);
-    placeMods(botBoxes, false);
-    // 控制变数：右下角的框，逐条列出
-    let ctrlSvg = "", height = y + 20;
-    if (ctrls.length) {
-      const title = lang === "en" ? "Control Variables:" : PR.t("控制变数：");
-      const lines = [];
-      ctrls.forEach((v) => wrap(label_(v), 210).forEach((t, i) => lines.push((i ? "   " : "• ") + t)));
-      const w = 250, h = 28 + lines.length * 20 + 12;
-      const x = W - 30 - w, top = Math.max(y - botH + 10, mainY + 70);
-      ctrlSvg = '<rect x="' + x + '" y="' + top + '" width="' + w + '" height="' + h + '" rx="8" fill="#fff" stroke="#222" stroke-width="2"/>' +
-        '<text x="' + (x + 14) + '" y="' + (top + 22) + '" font-size="14" font-weight="700">' + esc(title) + "</text>" +
-        lines.map((t, i) => '<text x="' + (x + 14) + '" y="' + (top + 44 + i * 20) + '" font-size="13">' + esc(t) + "</text>").join("");
-      height = Math.max(height, top + h + 20);
-      // 下方调节框别压到控制变数框
-      botBoxes.forEach((b) => { if (b.x + b.w > x - 10 && b.y + b.h > top) b.x = Math.max(8, x - 10 - b.w); });
-    }
-    const boxes = [...topBoxes, ...medBoxes, ...ivBoxes, ...dvBoxes, ...botBoxes].map(drawBox).join("");
-    return '<svg xmlns="' + NS + '" viewBox="0 0 ' + W + " " + Math.ceil(height) + '" width="' + W + '" height="' + Math.ceil(height) + '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Helvetica, Arial, sans-serif" fill="#111">' +
-      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222"/></marker></defs>' +
-      '<rect width="100%" height="100%" fill="#fff"/>' + parts.join("") + boxes + ctrlSvg + "</svg>";
-  }
-
-
-  /* ---------- 依 AI 列出的箭头（links）排版：能画串联中介、SEM、三向交互作用 ---------- */
-  // 没有箭头指向的放最左边，往右一层一层排到依变数；被直接效果跨过去的中间那几层抬到上面（统计笔记的三角形排法）。
-  function graphSvg(items, links, label) {
-    const effects = links.filter((l) => l.kind === "effect" && items[l.from] && items[l.to]);
-    const mods = links.filter((l) => l.kind === "moderate" && items[l.from]);
-    const modIdx = new Set(mods.map((l) => l.from));
+    let links = extra && Array.isArray(extra.links) ? extra.links : [];
+    if (!links.some((x) => x.kind === "effect")) links = guessLinks(items);
+    const effects = links.filter((x) => x.kind === "effect" && items[x.from] && items[x.to]);
+    const mods = links.filter((x) => x.kind === "moderate" && items[x.from]);
+    const modIdx = new Set(mods.map((x) => x.from));
     const ctrls = items.filter((v) => v.role === "ctrl");
-    // 图上的节点：有效果箭头的，加上没接到箭头的自变数／中介／依变数
     const nodes = new Set();
-    effects.forEach((l) => { nodes.add(l.from); nodes.add(l.to); });
+    effects.forEach((x) => { nodes.add(x.from); nodes.add(x.to); });
     items.forEach((v, i) => { if (["iv", "med", "dv"].includes(v.role) && !modIdx.has(i)) nodes.add(i); });
     if (!nodes.size) return "";
-    // 层级：最长路径（有环就忽略回头的箭头）
+    const label = (extra && extra.structure_label) || "";
+
+    // 层级：最长路径（有环就不再往右推）
     const level = new Map([...nodes].map((n) => [n, 0]));
     for (let k = 0; k < nodes.size; k++) {
       let moved = false;
-      for (const l of effects) {
-        const next = level.get(l.from) + 1;
-        if (next > level.get(l.to) && next < nodes.size) { level.set(l.to, next); moved = true; }
+      for (const x of effects) {
+        const next = level.get(x.from) + 1;
+        if (next > level.get(x.to) && next < nodes.size) { level.set(x.to, next); moved = true; }
       }
       if (!moved) break;
     }
-    // 没箭头的依变数放最后一层
     let maxL = Math.max(...level.values());
-    nodes.forEach((n) => { if (items[n].role === "dv" && !effects.some((l) => l.from === n || l.to === n)) level.set(n, Math.max(maxL, 1)); });
+    nodes.forEach((n) => { if (items[n].role === "dv" && !effects.some((x) => x.from === n || x.to === n)) level.set(n, Math.max(maxL, 1)); });
     maxL = Math.max(...level.values(), 1);
     const cols = Array.from({ length: maxL + 1 }, () => []);
     nodes.forEach((n) => cols[level.get(n)].push(n));
-    // 中间层有没有被跨过去：有的话抬到上面一排
     const skipped = new Set();
-    effects.forEach((l) => { for (let c = level.get(l.from) + 1; c < level.get(l.to); c++) skipped.add(c); });
-    const GW = Math.max(W, 60 + BOX + maxL * (BOX + 64));  // 层数多时把图拉宽，框才不会挤在一起
-    const colX = (c) => maxL ? 30 + (GW - 60 - BOX) * c / maxL : (GW - BOX) / 2;
+    effects.forEach((x) => { for (let c = level.get(x.from) + 1; c < level.get(x.to); c++) skipped.add(c); });
+
     const B = new Map();
-    const fill = (v) => (v.role === "iv" || v.role === "dv") ? "#e6e6e6" : "#eef3f8";
-    cols.forEach((list, c) => list.forEach((n) => B.set(n, box(items[n], colX(c), 0, { fill: fill(items[n]), bold: items[n].role !== "med" }))));
-    const colH = (list) => list.reduce((h, n) => h + B.get(n).h, 0) + Math.max(0, list.length - 1) * 26;
-    const modsOnTop = mods.filter((l) => l.on && [l.on[0], l.on[1]].some((n) => skipped.has(level.get(n)) || (level.get(n) > 0 && level.get(n) < maxL && skipped.size)));
-    const modsBottom = mods.filter((l) => !modsOnTop.includes(l));
-    let y = 24 + (label ? 26 : 0);
+    nodes.forEach((n) => B.set(n, makeBox(items[n])));
+    // 每一栏的宽度取最宽的框；栏和栏之间留 96 给箭头和标签
+    const colW = cols.map((list) => Math.max(128, ...list.map((n) => B.get(n).w)));
+    const GAP = 96;
+    let x = PAD;
+    const colX = colW.map((w) => { const left = x; x += w + GAP; return left; });
+    let GW = Math.max(720, x - GAP + PAD);
+    const stretch = (GW - PAD * 2 - colW.reduce((a, b) => a + b, 0)) / Math.max(1, maxL);  // 图比 720 窄时把栏距拉开
+    colX.forEach((_, c) => { colX[c] = PAD + colW.slice(0, c).reduce((a, b) => a + b, 0) + stretch * c; });
+    cols.forEach((list, c) => list.forEach((n) => { const b = B.get(n); b.x = colX[c] + (colW[c] - b.w) / 2; }));
+
+    const colH = (list) => list.reduce((h, n) => h + B.get(n).h, 0) + Math.max(0, list.length - 1) * 28;
+    const modBoxOf = (m) => makeBox(items[m.from]);
+    const pathLevelsUp = (m) => m.on && m.on.some((n) => skipped.has(level.get(n)));
+    const modsTop = mods.filter((m) => pathLevelsUp(m));
+    const modsBot = mods.filter((m) => !modsTop.includes(m) && m.on);
+    let y = PAD + (label ? 30 : 0);
     const topRowY = y;
-    const topMax = modsOnTop.length ? Math.max(...modsOnTop.map((l) => box(items[l.from], 0, 0).h)) : 0;
-    y += modsOnTop.length ? topMax + 54 : 0;
+    const topH = modsTop.length ? Math.max(...modsTop.map((m) => modBoxOf(m).h)) : 0;
+    y += topH ? topH + 52 : 0;
     const upperY = y;
-    const upperH = Math.max(0, ...cols.map((list, c) => skipped.has(c) ? colH(list) : 0));
-    y += upperH ? upperH + 60 : 0;
-    const mainH = Math.max(48, ...cols.map((list, c) => skipped.has(c) ? 0 : colH(list)));
+    const upperH = Math.max(0, ...cols.map((list, c) => (skipped.has(c) ? colH(list) : 0)));
+    y += upperH ? upperH + 64 : 0;
+    const mainH = Math.max(46, ...cols.map((list, c) => (skipped.has(c) ? 0 : colH(list))));
     const mainY = y + mainH / 2;
     cols.forEach((list, c) => {
       let yy = skipped.has(c) ? upperY + (upperH - colH(list)) : mainY - colH(list) / 2;
-      list.forEach((n) => { const b = B.get(n); b.y = yy; yy += b.h + 26; });
+      list.forEach((n) => { const b = B.get(n); b.y = yy; yy += b.h + 28; });
     });
-    y += mainH + 56;
-    const botRowY = y;
-    const parts = [];
-    const paths = new Map();  // "from>to" → 箭头中点（调节箭头指向这里）
-    const into = new Map();   // 同一个框收到几条箭头：错开终点
-    const anchor = (a, b) => {
-      // 往右的箭头从右边出、进左边；其他情况走框边
+    y += mainH;
+    const botRowY = y + 52;
+
+    const lines = [], tags = [];
+    const paths = new Map();
+    const into = new Map();
+    for (const e of effects) {
+      const a = B.get(e.from), b = B.get(e.to);
+      let x1, y1, x2, y2;
       if (b.x >= a.x + a.w - 1) {
-        const k = (into.get(b) || 0); into.set(b, k + 1);
-        const sy = cy(a), ty = b.y + b.h / 2 + ((k % 5) - 2) * 7;
-        if (b.y + b.h < cy(a) - 4) return [a.x + a.w, sy, ...edge(b, a.x + a.w, sy)];
-        if (b.y > cy(a) + 4) return [a.x + a.w, sy, ...edge(b, a.x + a.w, sy)];
-        return [a.x + a.w, sy, b.x, ty];
-      }
-      return [...edge(a, cx(b), cy(b)), ...edge(b, cx(a), cy(a))];
-    };
-    for (const l of effects) {
-      const a = B.get(l.from), b = B.get(l.to);
-      const [x1, y1, x2, y2] = anchor(a, b);
-      parts.push(arrow(x1, y1, x2, y2));
-      paths.set(l.from + ">" + l.to, [(x1 + x2) / 2, (y1 + y2) / 2]);
-      if (l.hyp) parts.push(hyp(x1 + (x2 - x1) * 0.35 + (y2 < y1 ? -14 : 0), y1 + (y2 - y1) * 0.35 - 7, l.hyp));
+        // 往右：从右边出发；目标在同一排就进左边（同一个框收到多条时错开），在上／下排就进框边
+        x1 = a.x + a.w; y1 = cy(a);
+        const k = into.get(b) || 0; into.set(b, k + 1);
+        if (Math.abs(cy(b) - cy(a)) < b.h / 2 + 4) { x2 = b.x; y2 = cy(b) + ((k % 5) - 2) * 6; }
+        else [x2, y2] = edge(b, x1, y1);
+      } else { [x1, y1] = edge(a, cx(b), cy(b)); [x2, y2] = edge(b, cx(a), cy(a)); }
+      lines.push(line(x1, y1, x2, y2));
+      paths.set(e.from + ">" + e.to, [x1, y1, x2, y2]);
+      // 这条路径有被调节的话，中间要留给调节箭头：编号移到靠起点那一段
+      const moderated = mods.some((m) => m.on && m.on[0] === e.from && m.on[1] === e.to);
+      const t = moderated ? 0.24 : 0.5;
+      if (e.hyp) tags.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, e.hyp]);
     }
-    // 调节：框放在被调节那条箭头中点的上方或下方
-    const modBoxes = new Map();
+    // 同一条路径有好几个调节变数：箭头落点沿线错开
+    const seenOn = new Map();
+    const pointOn = (m) => {
+      const p = paths.get(m.on[0] + ">" + m.on[1]);
+      if (!p) return null;
+      const same = mods.filter((z) => z.on && z.on[0] === m.on[0] && z.on[1] === m.on[1]);
+      const k = seenOn.get(m.on.join(">")) || 0; seenOn.set(m.on.join(">"), k + 1);
+      const t = 0.5 + (k - (same.length - 1) / 2) * 0.2;
+      return [p[0] + (p[2] - p[0]) * t, p[1] + (p[3] - p[1]) * t];
+    };
+
+    // 调节变数：放在被调节那条箭头中点的正上方／正下方，箭头指到线上
+    const MB = new Map();
     const placeRow = (list, rowY, above) => {
       const used = [];
-      for (const l of list) {
-        const target = l.on ? paths.get(l.on[0] + ">" + l.on[1]) : null;
-        const [px, py] = target || [GW / 2, mainY];
-        const b = box(items[l.from], 0, rowY, { fill: "#eef3f8" });
-        let x = Math.max(8, Math.min(GW - 8 - b.w, px - b.w / 2));
-        while (used.some((u) => x < u + b.w + 16 && x + b.w + 16 > u)) x = Math.min(GW - 8 - b.w, x + b.w + 20);
-        used.push(x); b.x = x;
-        modBoxes.set(l.from, b);
-        if (target) {
-          const [x1, y1] = edge(b, px, py);
-          parts.push(arrow(x1, y1, px, py + (above ? -3 : 3)));
-          if (l.hyp) parts.push(hyp((x1 + px) / 2 - 18, (y1 + py) / 2 + 4, l.hyp));
-        }
+      for (const m of list) {
+        const target = pointOn(m);
+        if (!target) continue;
+        const b = modBoxOf(m);
+        b.y = above ? rowY : rowY;
+        let bx = Math.max(PAD, Math.min(GW - PAD - b.w, target[0] - b.w / 2));
+        while (used.some(([ux, uw]) => bx < ux + uw + 18 && bx + b.w + 18 > ux)) bx += 24;
+        if (bx + b.w > GW - PAD) GW = bx + b.w + PAD;
+        b.x = bx; used.push([bx, b.w]);
+        MB.set(m.from, { b, target });
+        const sx = Math.max(b.x + 14, Math.min(b.x + b.w - 14, target[0]));
+        const sy = above ? b.y + b.h : b.y;
+        lines.push(line(sx, sy, target[0], target[1] + (above ? -2 : 2)));
+        if (m.hyp) tags.push([sx + (target[0] - sx) * 0.38, sy + (target[1] - sy) * 0.38, m.hyp]);  // 靠调节框这头，中段留给被调节的调节
       }
     };
-    placeRow(modsOnTop.filter((l) => l.on), topRowY, true);
-    placeRow(modsBottom.filter((l) => l.on), botRowY, false);
-    // 被调节的调节：W 的箭头指向 Z 那条调节箭头的中点；W 放在 Z 旁边
-    for (const l of mods.filter((m) => m.on_mod != null)) {
-      const z = modBoxes.get(l.on_mod);
+    placeRow(modsTop, topRowY, true);
+    placeRow(modsBot, botRowY, false);
+    // 被调节的调节：W 放在 Z 旁边，箭头指向 Z 那条调节箭头的中点
+    for (const m of mods.filter((z) => z.on_mod != null)) {
+      const z = MB.get(m.on_mod);
       if (!z) continue;
-      const zl = mods.find((m) => m.from === l.on_mod && m.on);
-      const target = zl && paths.get(zl.on[0] + ">" + zl.on[1]);
-      const b = box(items[l.from], Math.min(GW - 8 - BOX, z.x + z.w + 40), z.y, { fill: "#eef3f8" });
-      if (b.x < z.x + z.w + 10) b.x = Math.max(8, z.x - BOX - 40);
-      modBoxes.set(l.from, b);
-      if (target) {
-        const zEdge = edge(z, target[0], target[1]);
-        const mx = (zEdge[0] + target[0]) / 2, my = (zEdge[1] + target[1]) / 2;
-        const [x1, y1] = edge(b, mx, my);
-        parts.push(arrow(x1, y1, mx, my));
-        if (l.hyp) parts.push(hyp((x1 + mx) / 2, (y1 + my) / 2 - 6, l.hyp));
-      }
+      const b = makeBox(items[m.from]);
+      b.y = z.b.y;
+      b.x = z.b.x + z.b.w + 56;
+      if (b.x + b.w > GW - PAD) GW = b.x + b.w + PAD;
+      MB.set(m.from, { b, target: null });
+      const zs = [Math.max(z.b.x + 14, Math.min(z.b.x + z.b.w - 14, z.target[0])), z.b.y < z.target[1] ? z.b.y + z.b.h : z.b.y];
+      const mx = zs[0] + (z.target[0] - zs[0]) * 0.64, my = zs[1] + (z.target[1] - zs[1]) * 0.64;  // 落在 Z 箭头靠线那段，避开 Z 的编号
+      const [x1, y1] = edge(b, mx, my);
+      lines.push(line(x1, y1, mx, my));
+      if (m.hyp) tags.push([(x1 + mx) / 2, (y1 + my) / 2, m.hyp]);
     }
-    // 调节变数被 AI 列出来、却没接到箭头：挂在第一条效果箭头上
-    const loose = items.map((v, i) => i).filter((i) => items[i].role === "mod" && !modBoxes.has(i));
-    if (loose.length && effects.length) placeRow(loose.map((i) => ({ from: i, on: [effects[0].from, effects[0].to] })), botRowY, false);
-    const botH = Math.max(0, ...[...modBoxes.values()].filter((b) => b.y >= botRowY).map((b) => b.h));
-    let height = botRowY + botH + 20;
+    const botBoxes = [...MB.values()].map((o) => o.b).filter((b) => b.y >= botRowY - 1);
+    let height = (botBoxes.length ? botRowY + Math.max(...botBoxes.map((b) => b.h)) : y) + PAD;
+
+    // 控制变数：右下角的虚线框
     let ctrlSvg = "";
     if (ctrls.length) {
-      const title = lang === "en" ? "Control Variables:" : PR.t("控制变数：");
-      const lines = [];
-      ctrls.forEach((v) => wrap(label_(v), 210).forEach((t, i) => lines.push((i ? "   " : "• ") + t)));
-      const w = 250, h = 28 + lines.length * 20 + 12, x = GW - 30 - w, top = botRowY + (botH ? botH + 24 : 0);  // 放在下方调节框的下面，不互相压到
-      ctrlSvg = '<rect x="' + x + '" y="' + top + '" width="' + w + '" height="' + h + '" rx="8" fill="#fff" stroke="#222" stroke-width="2"/>' +
-        '<text x="' + (x + 14) + '" y="' + (top + 22) + '" font-size="14" font-weight="700">' + esc(title) + "</text>" +
-        lines.map((t, i) => '<text x="' + (x + 14) + '" y="' + (top + 44 + i * 20) + '" font-size="13">' + esc(t) + "</text>").join("");
-      height = Math.max(height, top + h + 20);
+      const title = lang === "en" ? "Control variables" : PR.t("控制变数");
+      const rows = [];
+      ctrls.forEach((v) => wrap(name(v), 200, 13).forEach((t, i) => rows.push((i ? "  " : "• ") + t)));
+      const w = Math.max(170, Math.min(240, Math.max(textWidth(title, 13), ...rows.map((r) => textWidth(r, 13))) + 32));
+      const h = 34 + rows.length * 19 + 10;
+      const lastCol = colX[maxL] + colW[maxL];
+      const cxr = Math.min(GW - PAD, lastCol) - w;
+      const top = height - PAD + 24;
+      ctrlSvg = '<rect x="' + cxr.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h + '" rx="10" fill="#fafafa" stroke="#9aa0a6" stroke-width="1.2" stroke-dasharray="5 4"/>' +
+        '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 23).toFixed(1) + '" font-size="13" font-weight="700" fill="' + INK + '">' + esc(title) + "</text>" +
+        rows.map((t, i) => '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 44 + i * 19).toFixed(1) + '" font-size="13" fill="' + LINE + '">' + esc(t) + "</text>").join("");
+      height = top + h + PAD;
     }
-    const head = label ? '<text x="24" y="30" font-size="13" fill="#555">' + esc((lang === "en" ? "Structure: " : PR.t("结构：")) + label) + "</text>" : "";
-    const boxes = [...B.values(), ...modBoxes.values()].map(drawBox).join("");
-    return '<svg xmlns="' + NS + '" viewBox="0 0 ' + GW + " " + Math.ceil(height) + '" width="' + GW + '" height="' + Math.ceil(height) + '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Helvetica, Arial, sans-serif" fill="#111">' +
-      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222"/></marker></defs>' +
-      '<rect width="100%" height="100%" fill="#fff"/>' + head + parts.join("") + boxes + ctrlSvg + "</svg>";
+    const head = label ? '<text x="' + PAD + '" y="' + (PAD + 4) + '" font-size="12" fill="' + MUTED + '" letter-spacing=".3">' + esc((lang === "en" ? "Structure · " : PR.t("结构 · ")) + label) + "</text>" : "";
+    const boxes = [...B.values(), ...[...MB.values()].map((o) => o.b)].map(drawBox).join("");
+    return '<svg xmlns="' + NS + '" viewBox="0 0 ' + Math.ceil(GW) + " " + Math.ceil(height) + '" width="' + Math.ceil(GW) + '" height="' + Math.ceil(height) +
+      '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Segoe UI, Helvetica, Arial, sans-serif">' +
+      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.8L10 5L0 9.2L2.6 5z" fill="' + LINE + '"/></marker></defs>' +
+      '<rect width="100%" height="100%" fill="#fff"/>' + head + lines.join("") + boxes + tags.map((t) => tag(...t)).join("") + ctrlSvg + "</svg>";
   }
 
   /* ---------- 研究脉络面板里的区块 ---------- */
