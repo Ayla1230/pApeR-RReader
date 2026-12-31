@@ -26,3 +26,22 @@ class VariablesTest(unittest.TestCase):
         self.assertIn("PBC positively affects intention. Attitude mediates it.", text)
         for role in ("iv：", "dv：", "med：", "mod：", "ctrl："):
             self.assertIn(role, text)
+
+
+class FrameworkLinksTest(unittest.TestCase):
+    def test_links_resolve_names_and_drop_unknown(self):
+        from easyread import variables as v
+        items = v.normalize({"variables": [{"role": "iv", "en": "Political ties", "zh": "政治連結"},
+                                           {"role": "dv", "en": "IJV innovation", "zh": "創新"},
+                                           {"role": "mod", "en": "Downstream dependence", "zh": "下游依賴"},
+                                           {"role": "mod", "en": "Market competition", "zh": "市場競爭"}]})
+        links = v.normalize_links({"links": [
+            {"from": "Political ties", "to": "IJV innovation", "hyp": "H1"},
+            {"from": "downstream dependence", "kind": "moderate", "on": {"from": "政治連結", "to": "IJV Innovation"}},
+            {"from": "Market competition", "kind": "moderate", "on_mod": "Downstream dependence"},
+            {"from": "Unknown", "to": "IJV innovation"},
+        ]}, items)
+        self.assertEqual(links[0], {"kind": "effect", "from": 0, "to": 1, "hyp": "H1"})
+        self.assertEqual(links[1], {"kind": "moderate", "from": 2, "on": [0, 1]})
+        self.assertEqual(links[2], {"kind": "moderate", "from": 3, "on_mod": 2})
+        self.assertEqual(len(links), 3)

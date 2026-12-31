@@ -27,10 +27,10 @@
     return lines.length ? lines : [""];
   }
 
-  const label = (v) => (lang === "en" ? (v.en || v.zh) : (v.zh || v.en)) || "";
+  const label_ = (v) => (lang === "en" ? (v.en || v.zh) : (v.zh || v.en)) || "";
 
   function box(v, x, y, opt = {}) {
-    const lines = wrap(label(v), BOX - PAD * 2);
+    const lines = wrap(label_(v), BOX - PAD * 2);
     const h = Math.max(48, lines.length * LINE + PAD * 2);
     return { v, x, y, w: BOX, h, lines, fill: opt.fill || "#fff", bold: !!opt.bold };
   }
@@ -55,8 +55,13 @@
     '" stroke="#222" stroke-width="2"' + (dashed ? ' stroke-dasharray="6 5"' : "") + ' marker-end="url(#fw-arrow)"/>';
   const hyp = (x, y, text) => text ? '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="13" text-anchor="middle" fill="#333">' + esc(text) + "</text>" : "";
 
-  function svg(items, l) {
+  function svg(items, l, extra) {
     if (l) lang = l;
+    const links = extra && Array.isArray(extra.links) ? extra.links : [];
+    if (links.some((x) => x.kind === "effect")) {
+      const out = graphSvg(items, links, extra.structure_label || "");
+      if (out) return out;
+    }
     const by = (r) => items.filter((v) => v.role === r);
     const ivs = by("iv"), dvs = by("dv"), meds = by("med"), mods = by("mod"), ctrls = by("ctrl");
     if (!ivs.length && !dvs.length) return "";
@@ -131,7 +136,7 @@
     if (ctrls.length) {
       const title = lang === "en" ? "Control Variables:" : PR.t("控制变数：");
       const lines = [];
-      ctrls.forEach((v) => wrap(label(v), 210).forEach((t, i) => lines.push((i ? "   " : "• ") + t)));
+      ctrls.forEach((v) => wrap(label_(v), 210).forEach((t, i) => lines.push((i ? "   " : "• ") + t)));
       const w = 250, h = 28 + lines.length * 20 + 12;
       const x = W - 30 - w, top = Math.max(y - botH + 10, mainY + 70);
       ctrlSvg = '<rect x="' + x + '" y="' + top + '" width="' + w + '" height="' + h + '" rx="8" fill="#fff" stroke="#222" stroke-width="2"/>' +
@@ -147,6 +152,143 @@
       '<rect width="100%" height="100%" fill="#fff"/>' + parts.join("") + boxes + ctrlSvg + "</svg>";
   }
 
+
+  /* ---------- 依 AI 列出的箭头（links）排版：能画串联中介、SEM、三向交互作用 ---------- */
+  // 没有箭头指向的放最左边，往右一层一层排到依变数；被直接效果跨过去的中间那几层抬到上面（统计笔记的三角形排法）。
+  function graphSvg(items, links, label) {
+    const effects = links.filter((l) => l.kind === "effect" && items[l.from] && items[l.to]);
+    const mods = links.filter((l) => l.kind === "moderate" && items[l.from]);
+    const modIdx = new Set(mods.map((l) => l.from));
+    const ctrls = items.filter((v) => v.role === "ctrl");
+    // 图上的节点：有效果箭头的，加上没接到箭头的自变数／中介／依变数
+    const nodes = new Set();
+    effects.forEach((l) => { nodes.add(l.from); nodes.add(l.to); });
+    items.forEach((v, i) => { if (["iv", "med", "dv"].includes(v.role) && !modIdx.has(i)) nodes.add(i); });
+    if (!nodes.size) return "";
+    // 层级：最长路径（有环就忽略回头的箭头）
+    const level = new Map([...nodes].map((n) => [n, 0]));
+    for (let k = 0; k < nodes.size; k++) {
+      let moved = false;
+      for (const l of effects) {
+        const next = level.get(l.from) + 1;
+        if (next > level.get(l.to) && next < nodes.size) { level.set(l.to, next); moved = true; }
+      }
+      if (!moved) break;
+    }
+    // 没箭头的依变数放最后一层
+    let maxL = Math.max(...level.values());
+    nodes.forEach((n) => { if (items[n].role === "dv" && !effects.some((l) => l.from === n || l.to === n)) level.set(n, Math.max(maxL, 1)); });
+    maxL = Math.max(...level.values(), 1);
+    const cols = Array.from({ length: maxL + 1 }, () => []);
+    nodes.forEach((n) => cols[level.get(n)].push(n));
+    // 中间层有没有被跨过去：有的话抬到上面一排
+    const skipped = new Set();
+    effects.forEach((l) => { for (let c = level.get(l.from) + 1; c < level.get(l.to); c++) skipped.add(c); });
+    const GW = Math.max(W, 60 + BOX + maxL * (BOX + 64));  // 层数多时把图拉宽，框才不会挤在一起
+    const colX = (c) => maxL ? 30 + (GW - 60 - BOX) * c / maxL : (GW - BOX) / 2;
+    const B = new Map();
+    const fill = (v) => (v.role === "iv" || v.role === "dv") ? "#e6e6e6" : "#eef3f8";
+    cols.forEach((list, c) => list.forEach((n) => B.set(n, box(items[n], colX(c), 0, { fill: fill(items[n]), bold: items[n].role !== "med" }))));
+    const colH = (list) => list.reduce((h, n) => h + B.get(n).h, 0) + Math.max(0, list.length - 1) * 26;
+    const modsOnTop = mods.filter((l) => l.on && [l.on[0], l.on[1]].some((n) => skipped.has(level.get(n)) || (level.get(n) > 0 && level.get(n) < maxL && skipped.size)));
+    const modsBottom = mods.filter((l) => !modsOnTop.includes(l));
+    let y = 24 + (label ? 26 : 0);
+    const topRowY = y;
+    const topMax = modsOnTop.length ? Math.max(...modsOnTop.map((l) => box(items[l.from], 0, 0).h)) : 0;
+    y += modsOnTop.length ? topMax + 54 : 0;
+    const upperY = y;
+    const upperH = Math.max(0, ...cols.map((list, c) => skipped.has(c) ? colH(list) : 0));
+    y += upperH ? upperH + 60 : 0;
+    const mainH = Math.max(48, ...cols.map((list, c) => skipped.has(c) ? 0 : colH(list)));
+    const mainY = y + mainH / 2;
+    cols.forEach((list, c) => {
+      let yy = skipped.has(c) ? upperY + (upperH - colH(list)) : mainY - colH(list) / 2;
+      list.forEach((n) => { const b = B.get(n); b.y = yy; yy += b.h + 26; });
+    });
+    y += mainH + 56;
+    const botRowY = y;
+    const parts = [];
+    const paths = new Map();  // "from>to" → 箭头中点（调节箭头指向这里）
+    const into = new Map();   // 同一个框收到几条箭头：错开终点
+    const anchor = (a, b) => {
+      // 往右的箭头从右边出、进左边；其他情况走框边
+      if (b.x >= a.x + a.w - 1) {
+        const k = (into.get(b) || 0); into.set(b, k + 1);
+        const sy = cy(a), ty = b.y + b.h / 2 + ((k % 5) - 2) * 7;
+        if (b.y + b.h < cy(a) - 4) return [a.x + a.w, sy, ...edge(b, a.x + a.w, sy)];
+        if (b.y > cy(a) + 4) return [a.x + a.w, sy, ...edge(b, a.x + a.w, sy)];
+        return [a.x + a.w, sy, b.x, ty];
+      }
+      return [...edge(a, cx(b), cy(b)), ...edge(b, cx(a), cy(a))];
+    };
+    for (const l of effects) {
+      const a = B.get(l.from), b = B.get(l.to);
+      const [x1, y1, x2, y2] = anchor(a, b);
+      parts.push(arrow(x1, y1, x2, y2));
+      paths.set(l.from + ">" + l.to, [(x1 + x2) / 2, (y1 + y2) / 2]);
+      if (l.hyp) parts.push(hyp(x1 + (x2 - x1) * 0.35 + (y2 < y1 ? -14 : 0), y1 + (y2 - y1) * 0.35 - 7, l.hyp));
+    }
+    // 调节：框放在被调节那条箭头中点的上方或下方
+    const modBoxes = new Map();
+    const placeRow = (list, rowY, above) => {
+      const used = [];
+      for (const l of list) {
+        const target = l.on ? paths.get(l.on[0] + ">" + l.on[1]) : null;
+        const [px, py] = target || [GW / 2, mainY];
+        const b = box(items[l.from], 0, rowY, { fill: "#eef3f8" });
+        let x = Math.max(8, Math.min(GW - 8 - b.w, px - b.w / 2));
+        while (used.some((u) => x < u + b.w + 16 && x + b.w + 16 > u)) x = Math.min(GW - 8 - b.w, x + b.w + 20);
+        used.push(x); b.x = x;
+        modBoxes.set(l.from, b);
+        if (target) {
+          const [x1, y1] = edge(b, px, py);
+          parts.push(arrow(x1, y1, px, py + (above ? -3 : 3)));
+          if (l.hyp) parts.push(hyp((x1 + px) / 2 - 18, (y1 + py) / 2 + 4, l.hyp));
+        }
+      }
+    };
+    placeRow(modsOnTop.filter((l) => l.on), topRowY, true);
+    placeRow(modsBottom.filter((l) => l.on), botRowY, false);
+    // 被调节的调节：W 的箭头指向 Z 那条调节箭头的中点；W 放在 Z 旁边
+    for (const l of mods.filter((m) => m.on_mod != null)) {
+      const z = modBoxes.get(l.on_mod);
+      if (!z) continue;
+      const zl = mods.find((m) => m.from === l.on_mod && m.on);
+      const target = zl && paths.get(zl.on[0] + ">" + zl.on[1]);
+      const b = box(items[l.from], Math.min(GW - 8 - BOX, z.x + z.w + 40), z.y, { fill: "#eef3f8" });
+      if (b.x < z.x + z.w + 10) b.x = Math.max(8, z.x - BOX - 40);
+      modBoxes.set(l.from, b);
+      if (target) {
+        const zEdge = edge(z, target[0], target[1]);
+        const mx = (zEdge[0] + target[0]) / 2, my = (zEdge[1] + target[1]) / 2;
+        const [x1, y1] = edge(b, mx, my);
+        parts.push(arrow(x1, y1, mx, my));
+        if (l.hyp) parts.push(hyp((x1 + mx) / 2, (y1 + my) / 2 - 6, l.hyp));
+      }
+    }
+    // 调节变数被 AI 列出来、却没接到箭头：挂在第一条效果箭头上
+    const loose = items.map((v, i) => i).filter((i) => items[i].role === "mod" && !modBoxes.has(i));
+    if (loose.length && effects.length) placeRow(loose.map((i) => ({ from: i, on: [effects[0].from, effects[0].to] })), botRowY, false);
+    const botH = Math.max(0, ...[...modBoxes.values()].filter((b) => b.y >= botRowY).map((b) => b.h));
+    let height = botRowY + botH + 20;
+    let ctrlSvg = "";
+    if (ctrls.length) {
+      const title = lang === "en" ? "Control Variables:" : PR.t("控制变数：");
+      const lines = [];
+      ctrls.forEach((v) => wrap(label_(v), 210).forEach((t, i) => lines.push((i ? "   " : "• ") + t)));
+      const w = 250, h = 28 + lines.length * 20 + 12, x = GW - 30 - w, top = botRowY + (botH ? botH + 24 : 0);  // 放在下方调节框的下面，不互相压到
+      ctrlSvg = '<rect x="' + x + '" y="' + top + '" width="' + w + '" height="' + h + '" rx="8" fill="#fff" stroke="#222" stroke-width="2"/>' +
+        '<text x="' + (x + 14) + '" y="' + (top + 22) + '" font-size="14" font-weight="700">' + esc(title) + "</text>" +
+        lines.map((t, i) => '<text x="' + (x + 14) + '" y="' + (top + 44 + i * 20) + '" font-size="13">' + esc(t) + "</text>").join("");
+      height = Math.max(height, top + h + 20);
+    }
+    const head = label ? '<text x="24" y="30" font-size="13" fill="#555">' + esc((lang === "en" ? "Structure: " : PR.t("结构：")) + label) + "</text>" : "";
+    const boxes = [...B.values(), ...modBoxes.values()].map(drawBox).join("");
+    return '<svg xmlns="' + NS + '" viewBox="0 0 ' + GW + " " + Math.ceil(height) + '" width="' + GW + '" height="' + Math.ceil(height) + '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Helvetica, Arial, sans-serif" fill="#111">' +
+      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222"/></marker></defs>' +
+      '<rect width="100%" height="100%" fill="#fff"/>' + head + parts.join("") + boxes + ctrlSvg + "</svg>";
+  }
+
   /* ---------- 研究脉络面板里的区块 ---------- */
   const items = () => ((S.paper && S.paper.variables) || {}).items || [];
 
@@ -154,7 +296,7 @@
     const view = panel.querySelector("#rp-framework");
     if (!view) return;
     const list = items();
-    const out = list.length ? svg(list) : "";
+    const out = list.length ? svg(list, null, (S.paper && S.paper.variables) || {}) : "";
     view.innerHTML = out || '<div class="rp-map-empty"><p>' + PR.esc(PR.t("还没画架构图")) + "</p><span>" +
       PR.esc(S.paper && S.paper.variables ? PR.t("AI 没有在这篇找到自变数、依变数这类研究变数（可能不是实证研究）。") : PR.t("按下面的按钮，AI 会先找出研究变数，再画成架构图。")) + "</span></div>";
     const gen = panel.querySelector("#rp-fw-generate");
@@ -179,7 +321,7 @@
   }
 
   async function download() {
-    const out = svg(items());
+    const out = svg(items(), null, (S.paper && S.paper.variables) || {});
     if (!out) return;
     const name = ((S.paper && S.paper.meta && (S.paper.meta.short_zh || S.paper.meta.title_en)) || "framework").replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + PR.t("-架构图.svg");
     const desk = window.easyreadDesktop;

@@ -2288,5 +2288,6 @@
   "研究架構圖": "Research framework",
   "依論文的研究變數畫出自變數、依變數、中介、調節和控制變數的關係。": "Draws how the paper's independent, dependent, mediating, moderating and control variables relate.",
   "下載圖檔（SVG）": "Download (SVG)",
-  "-架构图.svg": "-framework.svg"
+  "-架构图.svg": "-framework.svg",
+  "结构：": "Structure: "
 }

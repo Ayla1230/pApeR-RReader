@@ -105,12 +105,69 @@ def prompt(paper: dict, target: str) -> str:
         "terms（這個變數在原文和譯文裡會出現的其他寫法，例如單數複數、簡稱、構面名稱；不要放太籠統、會誤標其他東西的詞）；"  # i18n-ok
         "hyp（對應的假設編號，例如自變數的主效果 H1、調節 H2；沒有就留空）；"  # i18n-ok
         "調節變數另給 path，寫它調節哪一條路徑：iv-dv（自變數→依變數，最常見）、iv-med（自變數→中介）、med-dv（中介→依變數）。\n"  # i18n-ok
+        "另外畫研究架構圖要用的兩樣東西：\n"  # i18n-ok
+        "structure：這篇研究架構屬於哪一種，選一個——simple（只有 X→Y）、mediation（單一中介）、parallel-mediation（並列多個中介）、"  # i18n-ok
+        "serial-mediation（串聯中介 X→M1→M2→Y，PROCESS Model 6）、moderation（調節）、moderated-mediation（被調節的中介，PROCESS Model 7／14／8／58）、"  # i18n-ok
+        "three-way（三向交互作用：共同調節、被調節的調節、被調節的共同效果）、sem（多個構念互相有路徑的 SEM／路徑分析，例如 TPB）、other；"  # i18n-ok
+        f"structure_label 用{name}寫一句給讀者看的名稱，例如「被調節的中介（PROCESS Model 7）」。\n"  # i18n-ok
+        "links：作者假設或模型裡的每一條箭頭。效果箭頭寫 {\"from\": 變數 en, \"to\": 變數 en, \"kind\": \"effect\", \"hyp\": \"H1\"}；"  # i18n-ok
+        "調節寫 {\"from\": 調節變數 en, \"kind\": \"moderate\", \"on\": {\"from\": 被調節路徑的起點 en, \"to\": 終點 en}, \"hyp\": \"H3\"}；"  # i18n-ok
+        "被調節的調節（W 調節 Z 的調節作用）寫 {\"from\": W 的 en, \"kind\": \"moderate\", \"on_mod\": Z 的 en}。控制變數不用畫箭頭。from、to 一律用 variables 裡的 en 全名。\n"  # i18n-ok
         "只輸出一個 JSON 物件，不要任何別的文字：\n"  # i18n-ok
         '{"variables": [{"role": "iv", "en": "Perceived behavioral control", "zh": "知覺行為控制", "abbr": "PBC", "terms": ["behavioral control"]}, '  # i18n-ok
         '{"role": "dv", "en": "Adoption intention", "zh": "採用意願", "abbr": "", "terms": ["intention to adopt", "採用意圖"]}, '  # i18n-ok
-        '{"role": "mod", "en": "Farm size", "zh": "農場規模", "abbr": "", "terms": [], "hyp": "H4", "path": "iv-dv"}]}\n\n'  # i18n-ok
+        '{"role": "mod", "en": "Farm size", "zh": "農場規模", "abbr": "", "terms": [], "hyp": "H4", "path": "iv-dv"}], '  # i18n-ok
+        '"structure": "moderation", "structure_label": "調節模型", '  # i18n-ok
+        '"links": [{"from": "Perceived behavioral control", "to": "Adoption intention", "kind": "effect", "hyp": "H1"}, '  # i18n-ok
+        '{"from": "Farm size", "kind": "moderate", "on": {"from": "Perceived behavioral control", "to": "Adoption intention"}, "hyp": "H4"}]}\n\n'  # i18n-ok
         "===== 論文原文 =====\n" + _text(paper)  # i18n-ok
     )
+
+
+STRUCTURES = ("simple", "mediation", "parallel-mediation", "serial-mediation", "moderation", "moderated-mediation", "three-way", "sem", "other")
+
+
+def normalize_links(raw, items: list[dict]) -> list[dict]:
+    """架构图的箭头：from／to 对得上变数的才留（en、zh、缩写都认，不分大小写）；对应到变数在 items 里的位置。"""
+    if isinstance(raw, dict):
+        raw = raw.get("links")
+    if not isinstance(raw, list):
+        return []
+    names = {}
+    for i, v in enumerate(items):
+        for n in (v.get("en"), v.get("zh"), v.get("abbr")):
+            if n:
+                names.setdefault(str(n).strip().lower(), i)
+    find = lambda n: names.get(str(n or "").strip().lower())
+    out, seen = [], set()
+    for link in raw:
+        if not isinstance(link, dict):
+            continue
+        src = find(link.get("from"))
+        hyp = str(link.get("hyp") or "").strip()[:20]
+        if src is None:
+            continue
+        if str(link.get("kind") or "effect").lower().startswith("mod"):
+            on, entry = link.get("on"), None
+            if isinstance(on, dict) and find(on.get("from")) is not None and find(on.get("to")) is not None:
+                entry = {"kind": "moderate", "from": src, "on": [find(on.get("from")), find(on.get("to"))]}
+            elif find(link.get("on_mod")) is not None:
+                entry = {"kind": "moderate", "from": src, "on_mod": find(link.get("on_mod"))}
+            if not entry:
+                continue
+        else:
+            dst = find(link.get("to"))
+            if dst is None or dst == src:
+                continue
+            entry = {"kind": "effect", "from": src, "to": dst}
+        key = repr(sorted(entry.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        if hyp:
+            entry["hyp"] = hyp
+        out.append(entry)
+    return out[:60]
 
 
 def extract(ws, cfg: dict, cancel=None, meter=None) -> dict:
@@ -127,13 +184,25 @@ def extract(ws, cfg: dict, cancel=None, meter=None) -> dict:
         target = langs.of_paper(paper.get("meta"))
         ecfg = engines.for_translation(copy.deepcopy(cfg))
         text = engines.run(ecfg, prompt(paper, target), ws.root, None, cancel, meter, json_mode=True)
-        items = normalize(engines.parse_json(text))
+        raw = engines.parse_json(text)
+        items = normalize(raw)
+        links = normalize_links(raw, items)
+        structure = str((raw or {}).get("structure") or "").strip().lower() if isinstance(raw, dict) else ""
+        label = str((raw or {}).get("structure_label") or "").strip()[:60] if isinstance(raw, dict) else ""
         if target == "zh-TW":
             from .traditional import convert
             for v in items:
                 v["zh"] = convert(v["zh"])
                 v["terms"] = list(dict.fromkeys(convert(t) if re.search(r"[一-鿿]", t) else t for t in v["terms"]))  # i18n-ok: 比对汉字
+        if target == "zh-TW" and label:
+            label = convert(label)
         result = {"items": items, "model": engines.engine_name(ecfg.get("engine")), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        if links:
+            result["links"] = links  # 架构图的箭头（framework.js）
+        if structure in STRUCTURES:
+            result["structure"] = structure
+        if label:
+            result["structure_label"] = label
 
         def apply(p):
             p["variables"] = result
