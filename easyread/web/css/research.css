@@ -211,3 +211,4 @@ html[data-theme="dark"] .map-container me-parent me-epd,
 .rp-framework .rp-map-empty { padding: 18px; color: var(--ink-2); background: var(--surface); }
 .rp-fw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .rp-fw-lang button { font-size: 12px; padding: 2px 8px; }
+.rp-fw-note { margin: 8px 2px 0; font-size: 12px; color: var(--ink-3); }

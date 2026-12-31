@@ -12,7 +12,6 @@
 .fc-d .t { top: 0; border-radius: 6px 6px 0 0; }
 .fc-d .b { bottom: 0; border-radius: 0 0 6px 6px; }
 .fc-d .b span { margin-top: -17px; }
-.fc-d::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--flip-line); z-index: 5; }
 .fc-d .flap { z-index: 3; transform-origin: 50% 100%; backface-visibility: hidden; }
 .fc-d .flap2 { z-index: 3; transform-origin: 50% 0; transform: rotateX(90deg); backface-visibility: hidden; }
 .fc-d.go .flap { animation: fcTop .3s ease-in forwards; }

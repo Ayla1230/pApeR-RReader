@@ -7,9 +7,10 @@
   "use strict";
   const S = PR.state;
   const NS = "http://www.w3.org/2000/svg";
-  // 外观：细线、圆角、淡底色，像期刊里的架构图
-  const INK = "#22272e", LINE = "#4a5058", MUTED = "#6b7280", FONT = 14, LH = 19, PAD = 28;
-  const FILL = { iv: "#ffffff", dv: "#ffffff", med: "#eef3f9", mod: "#fbf4e8" };
+  // 外观照管理学期刊的研究架构图：白底黑线、直角方框、衬线字，假设编号直接写在箭头旁边
+  const INK = "#111111", LINE = "#111111", MUTED = "#6b7280", FONT = 15, LH = 20, PAD = 28;
+  const FILL = {};
+  const SERIF = "Times New Roman, Noto Serif TC, Source Han Serif TC, PMingLiU, Songti TC, Noto Serif SC, serif";
   let lang = (() => { try { return localStorage.getItem("pr-fw-lang") || "zh"; } catch (e) { return "zh"; } })();
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -45,8 +46,8 @@
   function drawBox(b) {
     const top = cy(b) - (b.lines.length * LH) / 2 + LH * 0.73;
     return '<rect x="' + b.x.toFixed(1) + '" y="' + b.y.toFixed(1) + '" width="' + b.w.toFixed(1) + '" height="' + b.h.toFixed(1) +
-      '" rx="10" fill="' + b.fill + '" stroke="' + INK + '" stroke-width="1.4"/>' +
-      '<text text-anchor="middle" font-size="' + FONT + '" font-weight="600" fill="' + INK + '">' +
+      '" fill="#fff" stroke="' + INK + '" stroke-width="1.2"/>' +
+      '<text text-anchor="middle" font-size="' + FONT + '" fill="' + INK + '">' +
       b.lines.map((l, i) => '<tspan x="' + cx(b).toFixed(1) + '" y="' + (top + i * LH).toFixed(1) + '">' + esc(l) + "</tspan>").join("") + "</text>";
   }
 
@@ -58,13 +59,12 @@
     return [cx(b) + dx * s, cy(b) + dy * s];
   }
   const line = (x1, y1, x2, y2) => '<path d="M' + x1.toFixed(1) + " " + y1.toFixed(1) + "L" + x2.toFixed(1) + " " + y2.toFixed(1) +
-    '" fill="none" stroke="' + LINE + '" stroke-width="1.35" marker-end="url(#fw-arrow)"/>';
-  // 假设编号：白底小圆角标签，压在线上，不会和线搅在一起
-  function tag(x, y, text) {
+    '" fill="none" stroke="' + LINE + '" stroke-width="1.2" marker-end="url(#fw-arrow)"/>';
+  // 假设编号：斜体小字写在箭头旁边（横的写在线上方，直的写在线右边），白色描边让它压在线上也看得清楚
+  function tag(x, y, text, upright) {
     if (!text) return "";
-    const w = textWidth(text, 11.5) + 12;
-    return '<rect x="' + (x - w / 2).toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" width="' + w.toFixed(1) + '" height="18" rx="9" fill="#fff" stroke="#cfd4da"/>' +
-      '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="' + LINE + '">' + esc(text) + "</text>";
+    const at = upright ? 'x="' + (x + 7).toFixed(1) + '" y="' + (y + 5).toFixed(1) + '" text-anchor="start"' : 'x="' + x.toFixed(1) + '" y="' + (y - 7).toFixed(1) + '" text-anchor="middle"';
+    return "<text " + at + ' font-size="14" font-style="italic" fill="' + INK + '" stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">' + esc(text) + "</text>";
   }
 
   // 旧资料没有箭头：依角色补上常见的架构
@@ -136,7 +136,13 @@
     nodes.forEach((n) => B.set(n, makeBox(items[n])));
     // 每一栏的宽度取最宽的框；栏和栏之间留 96 给箭头和标签
     const colW = cols.map((list) => Math.max(128, ...list.map((n) => B.get(n).w)));
-    const GAP = 96;
+    // 同一条路径上有几个调节变数，栏距要够把它们并排放在那条线上方
+    const need = new Map();
+    mods.filter((m) => m.on && level.has(m.on[0]) && level.has(m.on[1])).forEach((m) => {
+      const k = keyOf(m.on), o = need.get(k) || { w: 0, n: 0, span: Math.max(1, level.get(m.on[1]) - level.get(m.on[0])) };
+      o.w += makeBox(items[m.from]).w; o.n += 1; need.set(k, o);
+    });
+    const GAP = Math.max(96, ...[...need.values()].map((o) => (o.w + 28 * (o.n - 1) + 80) / o.span));
     let x = PAD;
     const colX = colW.map((w) => { const left = x; x += w + GAP; return left; });
     let GW = Math.max(720, x - GAP + PAD);
@@ -147,9 +153,11 @@
     const colH = (list) => list.reduce((h, n) => h + B.get(n).h, 0) + Math.max(0, list.length - 1) * 28;
     const modBoxOf = (m) => makeBox(items[m.from]);
     const pathLevelsUp = (m) => m.on && m.on.some((n) => skipped.has(level.get(n)));
-    const modsTop = mods.filter((m) => pathLevelsUp(m));
+    // 调节变数照惯例放在上面往下指；只有上面已经有一排中介、被调节的又是下面那条主线时才放下面
+    const hasUpper = cols.some((list, c) => skipped.has(c) && list.length);
+    const modsTop = mods.filter((m) => m.on && (pathLevelsUp(m) || !hasUpper));
     const modsBot = mods.filter((m) => !modsTop.includes(m) && m.on);
-    let y = PAD + (label ? 30 : 0);
+    let y = PAD;
     const topRowY = y;
     const topH = modsTop.length ? Math.max(...modsTop.map((m) => modBoxOf(m).h)) : 0;
     y += topH ? topH + 52 : 0;
@@ -174,14 +182,14 @@
       const gx0 = Math.min(...bs.map((b) => b.x)) - 14, gy0 = Math.min(...bs.map((b) => b.y)) - 14;
       const gx1 = Math.max(...bs.map((b) => b.x + b.w)) + 14, gy1 = Math.max(...bs.map((b) => b.y + b.h)) + 14;
       groupSvg += '<rect x="' + gx0.toFixed(1) + '" y="' + gy0.toFixed(1) + '" width="' + (gx1 - gx0).toFixed(1) + '" height="' + (gy1 - gy0).toFixed(1) +
-        '" rx="14" fill="#f6f7f9" stroke="#c5cad1" stroke-width="1.1" stroke-dasharray="4 4"/>';
+        '" fill="none" stroke="#555" stroke-width="1" stroke-dasharray="5 4"/>';
       const x1 = a.x + a.w, y1 = cy(a), x2 = gx0, y2 = Math.max(gy0 + 12, Math.min(gy1 - 12, y1));
       lines.push(line(x1, y1, x2, y2));
       list.forEach((e) => paths.set(e.from + ">" + e.to, [x1, y1, x2, y2]));
       const hyps = [...new Set(list.map((e) => e.hyp).filter(Boolean))];
       const moderated = mods.some((m) => m.on && groupOf.get(m.on[0] + ">" + m.on[1]) === groupOf.get(list[0].from + ">" + list[0].to));
       if (hyps.length === 1) { const t = moderated ? 0.24 : 0.5; tags.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, hyps[0]]); }
-      else list.forEach((e, i) => { if (e.hyp) tags.push([bs[i].x + 12 + textWidth(e.hyp, 11.5) / 2, bs[i].y, e.hyp]); });  // 各自的编号标在框的左上角
+      else list.forEach((e, i) => { if (e.hyp) tags.push([bs[i].x - 12 - textWidth(e.hyp, 14) / 2, cy(bs[i]) + 12, e.hyp]); });  // 各自的编号标在框左边
     });
     for (const e of effects) {
       if (groupOf.has(e.from + ">" + e.to)) continue;
@@ -214,22 +222,32 @@
 
     // 调节变数：放在被调节那条箭头中点的正上方／正下方，箭头指到线上
     const MB = new Map();
+    // 同一条路径的调节变数并排、置中在那条线的上方（或下方），箭头垂直指到线上
+    const used = [];
     const placeRow = (list, rowY, above) => {
-      const used = [];
-      for (const m of list) {
-        const target = pointOn(m);
-        if (!target) continue;
-        const b = modBoxOf(m);
-        b.y = above ? rowY : rowY;
-        let bx = Math.max(PAD, Math.min(GW - PAD - b.w, target[0] - b.w / 2));
-        while (used.some(([ux, uw]) => bx < ux + uw + 18 && bx + b.w + 18 > ux)) bx += 24;
-        if (bx + b.w > GW - PAD) GW = bx + b.w + PAD;
-        b.x = bx; used.push([bx, b.w]);
-        MB.set(m.from, { b, target });
-        const sx = Math.max(b.x + 14, Math.min(b.x + b.w - 14, target[0]));
-        const sy = above ? b.y + b.h : b.y;
-        lines.push(line(sx, sy, target[0], target[1] + (above ? -2 : 2)));
-        if (m.hyp) tags.push([sx + (target[0] - sx) * 0.38, sy + (target[1] - sy) * 0.38, m.hyp]);  // 靠调节框这头，中段留给被调节的调节
+      const byKey = new Map();
+      list.forEach((m) => { const k = keyOf(m.on); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(m); });
+      for (const group of byKey.values()) {
+        const p = paths.get(group[0].on[0] + ">" + group[0].on[1]);
+        if (!p) continue;
+        const [x1, y1, x2, y2] = p, lo = Math.min(x1, x2), hi = Math.max(x1, x2);
+        const bs = group.map((m) => { const bx = modBoxOf(m); bx.y = rowY; return bx; });
+        const total = bs.reduce((t, bx) => t + bx.w, 0) + 28 * (bs.length - 1);
+        let x = Math.max(PAD, (lo + hi) / 2 - total / 2);
+        while (used.some(([ux, uw, uy]) => uy === rowY && x < ux + uw + 28 && x + total + 28 > ux)) x += 24;
+        used.push([x, total, rowY]);
+        group.forEach((m, i) => {
+          const bx = bs[i];
+          bx.x = x; x += bx.w + 28;
+          if (bx.x + bx.w > GW - PAD) GW = bx.x + bx.w + PAD;
+          let tx = Math.max(lo + 14, Math.min(hi - 14, cx(bx)));
+          const ty = hi - lo < 1 ? pointOn(m)[1] : y1 + (y2 - y1) * ((tx - x1) / (x2 - x1 || 1));
+          if (hi - lo < 1) tx = pointOn(m)[0];
+          MB.set(m.from, { b: bx, target: [tx, ty] });
+          const sx = Math.max(bx.x + 14, Math.min(bx.x + bx.w - 14, tx)), sy = above ? bx.y + bx.h : bx.y;
+          lines.push(line(sx, sy, tx, ty + (above ? -2 : 2)));
+          if (m.hyp) tags.push([sx + (tx - sx) * 0.45, sy + (ty - sy) * 0.45, m.hyp, true]);  // 写在调节箭头右边
+        });
       }
     };
     placeRow(modsTop, topRowY, true);
@@ -247,7 +265,7 @@
       const mx = zs[0] + (z.target[0] - zs[0]) * 0.64, my = zs[1] + (z.target[1] - zs[1]) * 0.64;  // 落在 Z 箭头靠线那段，避开 Z 的编号
       const [x1, y1] = edge(b, mx, my);
       lines.push(line(x1, y1, mx, my));
-      if (m.hyp) tags.push([(x1 + mx) / 2, (y1 + my) / 2, m.hyp]);
+      if (m.hyp) tags.push([(x1 + mx) / 2, (y1 + my) / 2, m.hyp]);  // 横向的箭头，写在上方
     }
     const botBoxes = [...MB.values()].map((o) => o.b).filter((b) => b.y >= botRowY - 1);
     let height = (botBoxes.length ? botRowY + Math.max(...botBoxes.map((b) => b.h)) : y) + PAD;
@@ -263,16 +281,16 @@
       const lastCol = colX[maxL] + colW[maxL];
       const cxr = Math.min(GW - PAD, lastCol) - w;
       const top = height - PAD + 24;
-      ctrlSvg = '<rect x="' + cxr.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h + '" rx="10" fill="#fafafa" stroke="#9aa0a6" stroke-width="1.2" stroke-dasharray="5 4"/>' +
+      ctrlSvg = '<rect x="' + cxr.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h + '" fill="#fff" stroke="#555" stroke-width="1" stroke-dasharray="5 4"/>' +
         '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 23).toFixed(1) + '" font-size="13" font-weight="700" fill="' + INK + '">' + esc(title) + "</text>" +
         rows.map((t, i) => '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 44 + i * 19).toFixed(1) + '" font-size="13" fill="' + LINE + '">' + esc(t) + "</text>").join("");
       height = top + h + PAD;
     }
-    const head = label ? '<text x="' + PAD + '" y="' + (PAD + 4) + '" font-size="12" fill="' + MUTED + '" letter-spacing=".3">' + esc((lang === "en" ? "Structure · " : PR.t("结构 · ")) + label) + "</text>" : "";
+    const head = "";  // 结构名称改写在面板的图下方（期刊的图里不会有这行）
     const boxes = [...B.values(), ...[...MB.values()].map((o) => o.b)].map(drawBox).join("");
     return '<svg xmlns="' + NS + '" viewBox="0 0 ' + Math.ceil(GW) + " " + Math.ceil(height) + '" width="' + Math.ceil(GW) + '" height="' + Math.ceil(height) +
-      '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Segoe UI, Helvetica, Arial, sans-serif">' +
-      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.8L10 5L0 9.2L2.6 5z" fill="' + LINE + '"/></marker></defs>' +
+      '" font-family="' + SERIF + '">' +
+      '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="' + LINE + '"/></marker></defs>' +
       '<rect width="100%" height="100%" fill="#fff"/>' + head + groupSvg + lines.join("") + boxes + tags.map((t) => tag(...t)).join("") + ctrlSvg + "</svg>";
   }
 
@@ -283,8 +301,10 @@
     const view = panel.querySelector("#rp-framework");
     if (!view) return;
     const list = items();
-    const out = list.length ? svg(list, null, (S.paper && S.paper.variables) || {}) : "";
-    view.innerHTML = out || '<div class="rp-map-empty"><p>' + PR.esc(PR.t("还没画架构图")) + "</p><span>" +
+    const vars = (S.paper && S.paper.variables) || {};
+    const out = list.length ? svg(list, null, vars) : "";
+    const note = out && vars.structure_label ? '<p class="rp-fw-note">' + PR.esc(PR.t("结构：{name}", { name: vars.structure_label })) + "</p>" : "";
+    view.innerHTML = out ? out + note : '<div class="rp-map-empty"><p>' + PR.esc(PR.t("还没画架构图")) + "</p><span>" +
       PR.esc(S.paper && S.paper.variables ? PR.t("AI 没有在这篇找到自变数、依变数这类研究变数（可能不是实证研究）。") : PR.t("按下面的按钮，AI 会先找出研究变数，再画成架构图。")) + "</span></div>";
     const gen = panel.querySelector("#rp-fw-generate");
     if (gen) gen.textContent = list.length ? PR.t("重新找变数并重画") : PR.t("画出架构图");

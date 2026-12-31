@@ -2299,5 +2299,6 @@
   "到官方看剩余额度 ↗": "Check remaining usage ↗",
   "剩余额度请在 Antigravity 里查看。": "Check remaining usage in Antigravity.",
   "每个 AI 今天调用了几次、用了多少 token，由 pApeR RReader 在这台电脑上记录。": "How many calls and tokens each AI used today, recorded by pApeR RReader on this computer.",
-  "预设模型": "Default model"
+  "预设模型": "Default model",
+  "结构：{name}": "Structure: {name}"
 }
