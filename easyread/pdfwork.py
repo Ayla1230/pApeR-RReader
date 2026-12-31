@@ -117,7 +117,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 
 _MATH = re.compile(r"\$[^$]*\$")
 _ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "11"  # 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
+LOCATE_VERSION = "12"  # 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
 
 
 def _norm(s: str) -> str:
@@ -531,6 +531,18 @@ def _page_locs(layout: dict, page: int) -> list[dict]:
             for box in loc.get("boxes") or [loc["box"]]]
 
 
+def _caption_pos(block: dict, cap: list[float], same_col: list[list[float]]) -> str:
+    """题注在图表的上面还是下面。模型没说时：图照旧当题注在下面；
+    表格看题注上下哪边留的空白大（表格的字不算正文块，所以表格那一侧会空出一大片），一样大就当题注在上面（表格的惯例）。"""
+    if block.get("caption_pos") in ("above", "below"):
+        return block["caption_pos"]
+    if block.get("type") != "table":
+        return "below"
+    above = cap[1] - max([b[3] for b in same_col if b[3] <= cap[1] + 0.002] or [0.08])
+    below = min([b[1] for b in same_col if b[1] >= cap[3] - 0.002] or [0.92]) - cap[3]
+    return "below" if above > below + 0.02 else "above"
+
+
 def _extend_captioned(blocks: list[dict], layout: dict, root: Path | None = None):
     """图优先用 PDF 图形边界；表格或无法识别的图按题注所在栏估算。"""
     from .figure_geometry import locate_figures
@@ -560,7 +572,7 @@ def _extend_captioned(blocks: list[dict], layout: dict, root: Path | None = None
         else:
             x0, x1 = min(x0, 0.15), max(x1, 0.85)
         same_col = [l["box"] for l in others if _overlap_x(l["box"], x0, x1)]
-        if block.get("caption_pos", "below") == "below":
+        if _caption_pos(block, loc["box"], same_col) == "below":
             above = [b[3] for b in same_col if b[3] < y0]
             y0 = max(above) + 0.005 if above else 0.08
         else:

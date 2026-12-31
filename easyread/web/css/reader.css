@@ -451,5 +451,5 @@ body.no-sigbox .sig-box { display: none; }
 .tbl-orig-img { display: none; margin: .6em 0 .2em; padding: .5em; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
 .tbl-orig-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .tbl-orig-tag { font: 12px/1.4 var(--ui); color: var(--ink-3); margin-bottom: .35em; }
-body.mode-bi .tbl-orig-img, .blk.show-en .tbl-orig-img, body.lead-original .tbl-orig-img { display: block; }
+body.lead-original:not(.mode-bi) .tbl-orig-img { display: block; }  /* 只在「以原文為主」時用原表截圖代替中文表格；對照模式右邊就是原文 PDF，不再重複一張 */
 body.lead-original:not(.mode-bi) .blk:has(.tbl-orig-img) .tbl-wrap, body.lead-original:not(.mode-bi) .tbl-orig-tag { display: none; }
