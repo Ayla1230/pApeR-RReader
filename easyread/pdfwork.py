@@ -117,7 +117,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 
 _MATH = re.compile(r"\$[^$]*\$")
 _ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "12"  # 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
+LOCATE_VERSION = "13"  # 双栏论文的通栏表格撑满整页宽（v2.0.2）； 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
 
 
 def _norm(s: str) -> str:
@@ -572,12 +572,24 @@ def _extend_captioned(blocks: list[dict], layout: dict, root: Path | None = None
         else:
             x0, x1 = min(x0, 0.15), max(x1, 0.85)
         same_col = [l["box"] for l in others if _overlap_x(l["box"], x0, x1)]
-        if _caption_pos(block, loc["box"], same_col) == "below":
+        pos = _caption_pos(block, loc["box"], same_col)
+        if pos == "below":
             above = [b[3] for b in same_col if b[3] < y0]
             y0 = max(above) + 0.005 if above else 0.08
         else:
             below = [b[1] for b in same_col if b[1] > y1]
             y1 = min(below) - 0.005 if below else 0.92
+        if col and block.get("type") == "table":
+            # 双栏论文的通栏表格：题注只在左栏，但表格横跨两栏。另一栏在表格这段高度里没有正文，就撑满整页宽
+            beside = [b for b in (l["box"] for l in others) if not _overlap_x(b, x0, x1) and b[1] < y1 and b[3] > y0]
+            if not beside:
+                boxes = [l["box"] for l in _page_locs(layout, loc["page"])]
+                x0, x1 = min(x0, min(b[0] for b in boxes)), max(x1, max(b[2] for b in boxes))
+                wide = [l["box"] for l in others if _overlap_x(l["box"], x0, x1)]
+                if pos == "below":
+                    y0 = max([b[3] for b in wide if b[3] < loc["box"][1]] or [y0 - 0.005]) + 0.005
+                else:
+                    y1 = min([b[1] for b in wide if b[1] > loc["box"][3]] or [y1 + 0.005]) - 0.005
         loc["box"] = [x0, round(y0, 4), x1, round(y1, 4)]
         loc.pop("boxes", None)  # 图表框要包含图像本身，按题注扩展后用整个区域。
         loc["src"] = "caption"  # 撑过的框旁边常有绕排正文，后面截重叠时不能再截它
