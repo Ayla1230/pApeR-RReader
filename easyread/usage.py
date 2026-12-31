@@ -166,6 +166,9 @@ def provider_of(o: dict) -> dict:
     base = (o.get("base_url") or "").strip().lower()
     host = _re.sub(r"^\w+://", "", base).split("/")[0]
     pid = o.get("preset") or ""
+    cli = next((v for v in CLI.values() if v["id"] == o.get("preset")), None)
+    if cli:
+        return {"id": cli["id"], "name": cli["name"], "tz": "local", "free": False, "usage_url": cli["usage_url"], "cli": True}
     found = next((p for p in presets.PRESETS if (pid and p["id"] == pid) or (p.get("base_url") and host and host in p["base_url"].lower())), None)
     if found:
         pid = found["id"]
@@ -199,7 +202,7 @@ def record(o: dict, rec: dict | None = None, exhausted: bool = False, now: float
         with _ledger_lock:
             data = read_json(_ledger_path(), None) or {}
             entry = _fresh(data.setdefault("providers", {}).setdefault(prov["id"], {}), prov["tz"], now)
-            entry.update(name=prov["name"], tz=prov["tz"], free=prov["free"], usage_url=prov["usage_url"])
+            entry.update(name=prov["name"], tz=prov["tz"], free=prov["free"], usage_url=prov["usage_url"], cli=bool(prov.get("cli")))
             m = entry["models"].setdefault(model, {"calls": 0, "input": 0, "output": 0})
             if exhausted:
                 entry["exhausted"][model] = True
@@ -213,6 +216,23 @@ def record(o: dict, rec: dict | None = None, exhausted: bool = False, now: float
             write_json_atomic(_ledger_path(), data)
     except Exception:  # noqa: BLE001
         pass
+
+
+# 用会员登录的命令行工具（Claude Code、Codex、Antigravity）：一样记今天用了几次、多少 token。
+# 会员的剩余额度只有官方页面看得到，所以每个都附上官方的用量页面。
+CLI = {
+    "claude": {"id": "claude-code", "name": "Claude Code", "usage_url": "https://claude.ai/settings/usage"},
+    "codex": {"id": "codex", "name": "Codex CLI", "usage_url": "https://chatgpt.com/codex/settings/usage"},
+    "antigravity": {"id": "antigravity", "name": "Antigravity CLI", "usage_url": ""},
+}
+
+
+def record_cli(engine: str, model: str, rec: dict | None = None, now: float | None = None) -> None:
+    """记一次命令行工具的调用。出错只跳过，不影响翻译。"""
+    info = CLI.get(engine)
+    if not info:
+        return
+    record({"preset": info["id"], "model": model or tr("预设模型")}, rec, now=now)
 
 
 def daily_quota_hit(detail: str) -> bool:
@@ -252,6 +272,11 @@ def summary(now: float | None = None) -> dict:
         rows = [{"model": k, **(models or {}).get(k, {"calls": 0, "input": 0, "output": 0}),
                  "exhausted": bool((exhausted or {}).get(k)), "limit": limits.get(pid + "/" + k)} for k in sorted(keys)]
         out.append({"id": pid, "name": entry.get("name") or pid, "tz": tz, "free": bool(entry.get("free")), "usage_url": entry.get("usage_url") or "",
-                    "day": day, "reset_at": int(reset), "models": rows})
-    out.sort(key=lambda p: -sum(r["calls"] for r in p["models"]))
+                    "cli": bool(entry.get("cli")), "day": day, "reset_at": int(reset), "models": rows})
+    # 三个会员命令行工具都列出来（还没用过也有一张卡，附官方用量页面）
+    for info in CLI.values():
+        if not any(p["id"] == info["id"] for p in out):
+            out.append({"id": info["id"], "name": info["name"], "tz": "local", "free": False, "usage_url": info["usage_url"], "cli": True,
+                        "day": _window("local", now)[0], "reset_at": int(_window("local", now)[1]), "models": []})
+    out.sort(key=lambda p: (p["cli"], -sum(r["calls"] for r in p["models"])))
     return {"providers": out, "claude": latest(), "now": int(now), "speed": config.load().get("speed") or "standard"}

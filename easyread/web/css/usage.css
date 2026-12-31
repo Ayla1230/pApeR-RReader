@@ -73,3 +73,4 @@
 .ud-speed input { margin-top: 3px; accent-color: var(--accent); }
 .ud-speed b { display: block; font-size: 13.5px; color: var(--ink); margin-bottom: 2px; }
 .ud-speed.on { box-shadow: 0 0 0 1.5px var(--accent); }
+.ud-group { margin: 22px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--ink-3); }

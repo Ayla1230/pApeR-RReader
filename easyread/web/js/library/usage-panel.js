@@ -26,6 +26,17 @@
       '" data-limit="' + PR.esc(p.id) + '" data-model="' + PR.esc(r.model) + '"> ' + PR.t("次") + "</label></div>";
   }
 
+  /* 会员命令行工具（Claude Code、Codex、Antigravity）：这台电脑上 pApeR RReader 用了几次；剩余额度要到官方看 */
+  function cliHtml(p, bars) {
+    const row = (r) => '<div class="ud-card"><div class="us-row"><span class="ud-model">' + PR.esc(r.model) + "</span><em><b>" + PR.t("今天 {n} 次", { n: r.calls }) + "</b></em></div>" +
+      '<div class="us-split">' + PR.t("输入 {n}", { n: PR.fmtTokens(r.input) }) + " · " + PR.t("输出 {n}", { n: PR.fmtTokens(r.output) }) + " token</div></div>";
+    return '<section class="ud-prov"><div class="ud-head"><b>' + PR.esc(p.name) + '</b><span class="ud-tag">' + PR.t("会员登录") + "</span><em>" + PR.usageResetText(p.reset_at) + "</em></div>" +
+      (bars ? '<div class="ud-card">' + bars + "</div>" : "") +
+      (p.models.length ? p.models.map(row).join("") : '<div class="ud-card us-split">' + PR.t("今天还没有用它翻译或问 AI。") + "</div>") +
+      '<div class="us-foot">' + PR.t("会员额度是整个帐号共用的，在别的地方用掉的这里看不到。") +
+      (p.usage_url ? ' <a href="' + p.usage_url + '" target="_blank" rel="noopener">' + PR.t("到官方看剩余额度 ↗") + "</a>" : " " + PR.t("剩余额度请在 Antigravity 里查看。")) + "</div></section>";
+  }
+
   function providerHtml(p) {
     const where = p.tz === "pacific" ? PR.t("每日额度在美国太平洋时间午夜重置，也就是本机时间 {time}", { time: clock(p.reset_at) }) : PR.t("按本机时间午夜计算“今天”");
     return '<section class="ud-prov"><div class="ud-head"><b>' + PR.esc(p.name) + "</b>" + (p.free ? '<span class="ud-tag">' + PR.t("有免费额度") + "</span>" : "") +
@@ -36,12 +47,15 @@
   }
 
   function render() {
-    const provs = (data && data.providers) || [];
+    const all = (data && data.providers) || [];
+    const provs = all.filter((p) => !p.cli), clis = all.filter((p) => p.cli);
     const claude = data && data.claude && data.claude.limits ? PR.usageBars(data.claude.limits, "") : "";
     dlg().querySelector(".dialog").innerHTML = '<div class="ud-top"><h2>' + PR.t("用量") + '</h2><button class="btn sm line" data-u="refresh">' + PR.t("重新整理") + "</button></div>" +
-      '<p class="hint">' + PR.t("用你自己的 API Key 调用模型的次数和 token，由 pApeR RReader 在这台电脑上记录。") + "</p>" +
+      '<p class="hint">' + PR.t("每个 AI 今天调用了几次、用了多少 token，由 pApeR RReader 在这台电脑上记录。") + "</p>" +
+      '<h3 class="ud-group">' + PR.t("API 金钥") + "</h3>" +
       (provs.length ? provs.map(providerHtml).join("") : '<p class="ud-empty">' + PR.t("还没有用 API 调用过模型。翻译或问 AI 之后，这里会显示今天用了多少、什么时候重置。") + "</p>") +
-      (claude ? '<section class="ud-prov"><div class="ud-head"><b>' + PR.t("Claude 订阅（Claude Code）") + '</b></div><div class="ud-card">' + claude + "</div></section>" : "") +
+      '<h3 class="ud-group">' + PR.t("会员登录（终端机）") + "</h3>" +
+      clis.map((p) => cliHtml(p, p.id === "claude-code" ? claude : "")).join("") +
       speedHtml() +
       '<div class="actions"><span class="grow"></span><button class="btn" data-u="close">' + PR.t("关闭") + "</button></div>";
   }

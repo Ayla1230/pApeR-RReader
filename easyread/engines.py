@@ -126,8 +126,10 @@ def run_claude(c: dict, prompt: str, cwd: Path, cancel=None, meter=None) -> str:
     res = next((e for e in reversed(events) if e.get("type") == "result"), None)
     if res is None:
         raise EngineError(tr("Claude Code 输出不是 JSON：{out}", out=out[:300]))
+    rec = usage.from_claude(res, next((e for e in reversed(events) if e.get("type") == "rate_limit_event"), None))
+    usage.record_cli("claude", c.get("model") or next(iter(res.get("modelUsage") or {}), ""), rec)
     if meter is not None:
-        meter.add(**usage.from_claude(res, next((e for e in reversed(events) if e.get("type") == "rate_limit_event"), None)))
+        meter.add(**rec)
     if res.get("is_error") or res.get("subtype", "success") != "success":
         msg = str(res.get("result") or res.get("terminal_reason") or res.get("subtype"))
         if "limit" in msg.lower():
@@ -153,9 +155,10 @@ def run_codex(c: dict, prompt: str, cwd: Path, images: list[Path], cancel=None, 
         log.warning("Codex 不认关掉 MCP 的参数，照旧调用：%s", (out or "")[-300:])
         text, out = _codex_once(exe, c, prompt, cwd, images, cancel, [])
     events = _json_lines(out)
-    if meter is not None:
-        for e in events:
-            if e.get("type") == "turn.completed":
+    for e in events:
+        if e.get("type") == "turn.completed":
+            usage.record_cli("codex", c.get("model") or "", usage.from_codex(e))
+            if meter is not None:
                 meter.add(**usage.from_codex(e))
     if not text:
         errs = [str(e.get("message") or (e.get("error") or {}).get("message") or "") for e in events if e.get("type") in ("error", "turn.failed")]
@@ -223,6 +226,7 @@ def run_antigravity(c: dict, prompt: str, cwd: Path, cancel=None, meter=None) ->
                 continue
         if res is None:
             raise EngineError(tr("Antigravity CLI 输出不是 JSON：{out}", out=out[:300]))
+    usage.record_cli("antigravity", c.get("model") or "", usage.from_antigravity(res))
     if meter is not None:
         meter.add(**usage.from_antigravity(res))
     if res.get("status") != "SUCCESS":

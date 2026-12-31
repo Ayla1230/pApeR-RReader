@@ -338,6 +338,7 @@ def _stream_once(args: list[str], text: str, cwd: Path, cancel, on_model=None, m
             elif ev.get("type") == "rate_limit_event":
                 rate = ev
             elif ev.get("type") == "result":
+                usage.record_cli("claude", next(iter(ev.get("modelUsage") or {}), ""), usage.from_claude(ev, rate))
                 if meter is not None:
                     meter.add(**usage.from_claude(ev, rate))
                 if ev.get("is_error"):
