@@ -2345,5 +2345,7 @@
   "米褐": "Sand",
   "鼠尾草绿": "Sage",
   "灰紫": "Plum",
-  "黑白灰": "Mono"
+  "黑白灰": "Mono",
+  "按住拖动位置": "Drag to move",
+  "还原这页的位置": "Reset positions on this slide"
 }

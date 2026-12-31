@@ -75,6 +75,23 @@ class SlidesTest(unittest.TestCase):
             self.assertEqual(len(spec["slides"]), 3)
             slides.export(ws)  # 换色调后照样能汇出
 
+    def test_dragged_positions_are_exported(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = _ws(d)
+            plain = json.loads(json.dumps(SPEC))
+            slides.save(ws, plain)
+            from pptx import Presentation
+            import io
+            before = Presentation(io.BytesIO(slides.export(ws)[1])).slides[1]
+            moved = json.loads(json.dumps(SPEC))
+            moved["slides"][1]["pos"] = {"title": [100, 0], "card.0": [0, 50]}
+            slides.save(ws, moved)
+            after = Presentation(io.BytesIO(slides.export(ws)[1])).slides[1]
+            title = lambda sl: next(sh for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text == "背景")
+            self.assertEqual(title(after).left - title(before).left, slides.px(100))
+            card = lambda sl: next(sh for sh in sl.shapes if sh.has_text_frame and "缺口" in sh.text_frame.text)
+            self.assertEqual(card(after).top - card(before).top, slides.px(50))
+
     def test_save_rejects_bad_data(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):

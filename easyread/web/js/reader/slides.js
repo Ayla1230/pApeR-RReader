@@ -23,14 +23,22 @@
   }
   const esc = (s) => PR.esc(String(s == null ? "" : s));
   const blocks = () => Object.fromEntries(((S.paper && S.paper.blocks) || []).map((b) => [b.id, b]));
-  const ed = (f, text, cls, tag) => "<" + (tag || "p") + ' class="' + (cls || "") + '" data-f="' + f + '" contenteditable="true" spellcheck="false">' + esc(text) + "</" + (tag || "p") + ">";
+  /* 可以拖动的区块：小标、标题、副标、页尾、整块内容（body）、每张卡片（card.N）；位移存在 slide.pos，汇出时照着移 */
+  let MS = null;  // 正在画的那一页
+  const mv = (key) => {
+    const o = (MS && MS.pos && MS.pos[key]) || null;
+    return ' data-move="' + key + '"' + (o ? ' style="transform:translate(' + o[0] + "px," + o[1] + 'px)"' : "");
+  };
+  const MOVABLE = ["eyebrow", "title", "sub", "foot"];
+  const ed = (f, text, cls, tag) => "<" + (tag || "p") + ' class="' + (cls || "") + '" data-f="' + f + '"' +
+    (MS && !["cover", "thanks"].includes(MS.kind) && MOVABLE.includes(f) ? mv(f) : "") + ' contenteditable="true" spellcheck="false">' + esc(text) + "</" + (tag || "p") + ">";
 
   function cardsHtml(list, base, opts) {
     list = (list || []).filter((c) => c && typeof c === "object");
     if (!list.length) return "";
     const n = list.length, cols = (opts && opts.cols) || (n <= 3 ? n : n === 4 ? 2 : 3);
     return '<div class="sd-cards" style="grid-template-columns:repeat(' + cols + ',1fr)">' + list.map((c, i) =>
-      '<div class="sd-card' + (c.warm ? " warm" : "") + '">' + (opts && opts.numbered ? '<p class="sd-num">' + String(i + 1).padStart(2, "0") + "</p>" : "") +
+      '<div class="sd-card' + (c.warm ? " warm" : "") + '"' + mv("card." + i) + ">" + (opts && opts.numbered ? '<p class="sd-num">' + String(i + 1).padStart(2, "0") + "</p>" : "") +
       ed(base + "." + i + ".head", c.head, "sd-ct") + ed(base + "." + i + ".text", c.text, "sd-tx") + "</div>").join("") + "</div>";
   }
 
@@ -43,17 +51,18 @@
   /* 一张投影片的 HTML（1920×1080，外面再缩放） */
   function slideHtml(s, i) {
     const k = s.kind || "cards", B = blocks();
+    MS = s;
     if (k === "cover") {
       return '<div class="sd-slide cover"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div>' +
-        '<div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title, "sd-cover-title") + ed("sub", s.sub, "sd-cover-sub") + ed("authors", s.authors, "sd-cover-auth") +
+        '<div class="sd-cover-text"' + mv("body") + '><i class="sd-rule"></i>' + ed("title", s.title, "sd-cover-title") + ed("sub", s.sub, "sd-cover-sub") + ed("authors", s.authors, "sd-cover-auth") +
         ed("presenter", s.presenter != null ? s.presenter : PR.t("报告人："), "sd-cover-me") + "</div></div>";
     }
-    if (k === "thanks") return '<div class="sd-slide cover thanks"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div><div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title || PR.t("谢谢聆听"), "sd-thanks") + ed("sub", s.sub, "sd-cover-sub") + "</div></div>";
+    if (k === "thanks") return '<div class="sd-slide cover thanks"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div><div class="sd-cover-text"' + mv("body") + '><i class="sd-rule"></i>' + ed("title", s.title || PR.t("谢谢聆听"), "sd-thanks") + ed("sub", s.sub, "sd-cover-sub") + "</div></div>";
     let body = "";
     if (k === "outline") body = cardsHtml(s.cards || (spec.sections || []).map((t) => ({ head: t, text: "" })), "cards", { numbered: true });
     else if (k === "flow") {
       const st = (s.steps || s.cards || []).filter((c) => c && typeof c === "object");
-      body = '<div class="sd-flow">' + st.map((c, j) => (j ? '<i class="sd-arrow"></i>' : "") + '<div class="sd-card' + (j === st.length - 1 ? " warm" : "") + '"><p class="sd-num">' + (j + 1) + "</p>" +
+      body = '<div class="sd-flow">' + st.map((c, j) => (j ? '<i class="sd-arrow"></i>' : "") + '<div class="sd-card' + (j === st.length - 1 ? " warm" : "") + '"' + mv("card." + j) + '><p class="sd-num">' + (j + 1) + "</p>" +
         ed("steps." + j + ".head", c.head, "sd-ct") + ed("steps." + j + ".text", c.text, "sd-tx") + "</div>").join("") + "</div>";
     } else if (k === "list") {
       const rows = (s.items || s.cards || []).filter((c) => c && typeof c === "object");
@@ -74,7 +83,7 @@
     else body = cardsHtml(s.cards || (s.bullets || []).map((t) => ({ head: "", text: t })), "cards");
     return '<div class="sd-slide"><i class="sd-bar"></i><i class="sd-footline"></i><p class="sd-pg">' + (i + 1) + "</p>" +
       '<div class="sd-main">' + ed("eyebrow", s.eyebrow, "sd-eyebrow") + ed("title", s.title, "sd-h2", "h2") + (s.sub != null ? ed("sub", s.sub, "sd-sub") : "") +
-      '<div class="sd-body">' + body + "</div></div>" + (s.foot ? ed("foot", s.foot, "sd-foot") : '<p class="sd-foot">' + esc(spec.cite || "") + "</p>") + "</div>";
+      '<div class="sd-body"' + mv("body") + ">" + body + "</div></div>" + (s.foot ? ed("foot", s.foot, "sd-foot") : '<p class="sd-foot"' + mv("foot") + ">" + esc(spec.cite || "") + "</p>") + "</div>";
   }
 
   function setPath(obj, path, value) {
@@ -191,7 +200,7 @@
       '<div class="sd-wrap"><div class="sd-thumbs"></div><div class="sd-center"><div class="sd-stage"></div></div>' +
       '<aside class="sd-side-panel"><div class="sd-row"><b class="sd-count"></b><span class="grow"></span>' +
       '<button class="btn icon line sm" data-sd="up" title="' + esc(PR.t("往前移")) + '">↑</button><button class="btn icon line sm" data-sd="down" title="' + esc(PR.t("往后移")) + '">↓</button>' +
-      '<button class="btn icon line sm" data-sd="dup" title="' + esc(PR.t("复制这页")) + '">⧉</button><button class="btn icon line sm" data-sd="del" title="' + esc(PR.t("删除这页")) + '">✕</button></div>' +
+      '<button class="btn icon line sm" data-sd="reset" title="' + esc(PR.t("还原这页的位置")) + '">⟲</button><button class="btn icon line sm" data-sd="dup" title="' + esc(PR.t("复制这页")) + '">⧉</button><button class="btn icon line sm" data-sd="del" title="' + esc(PR.t("删除这页")) + '">✕</button></div>' +
       '<label class="sd-label">' + esc(PR.t("色调")) + '</label><select class="input sd-theme">' +
       Object.entries(THEMES).map(([k, t]) => '<option value="' + k + '">' + esc(PR.t(t[0])) + "</option>").join("") + "</select>" +
       '<label class="sd-label">' + esc(PR.t("请 AI 修改")) + '</label><textarea class="input sd-ask" rows="4" placeholder="' + esc(PR.t("例如：这页字太多，拆成两页；把结果改成表格；加上样本数")) + '"></textarea>' +
@@ -219,11 +228,52 @@
         const sl = spec.slides;
         if (act === "up" && cur > 0) { [sl[cur - 1], sl[cur]] = [sl[cur], sl[cur - 1]]; cur--; }
         else if (act === "down" && cur < sl.length - 1) { [sl[cur + 1], sl[cur]] = [sl[cur], sl[cur + 1]]; cur++; }
+        else if (act === "reset") delete sl[cur].pos;
         else if (act === "dup") { sl.splice(cur + 1, 0, JSON.parse(JSON.stringify(sl[cur]))); cur++; }
         else if (act === "del" && sl.length > 1 && confirm(PR.t("删除这一页？"))) sl.splice(cur, 1);
         else return;
         render(); queueSave();
       }
+    });
+    // 拖动：滑鼠移到区块上，左上角出现把手「⠿」，按住把手拖到想要的位置；「还原位置」清掉这页的位移
+    const grip = document.createElement("button");
+    grip.className = "sd-grip"; grip.textContent = "⠿"; grip.title = PR.t("按住拖动位置"); grip.hidden = true;
+    dlg.querySelector(".sd-center").append(grip);
+    let hover = null, drag = null;
+    const center = dlg.querySelector(".sd-center");
+    center.addEventListener("mouseover", (e) => {
+      if (drag) return;
+      const el = e.target.closest(".sd-stage [data-move]");
+      if (!el || el === hover) return;
+      hover = el;
+      const r = el.getBoundingClientRect(), c = center.getBoundingClientRect();
+      grip.style.left = (r.left - c.left + center.scrollLeft - 22) + "px";
+      grip.style.top = (r.top - c.top + center.scrollTop - 4) + "px";
+      grip.hidden = false;
+    });
+    grip.addEventListener("mousedown", (e) => {
+      if (!hover || !spec) return;
+      e.preventDefault();
+      const key = hover.dataset.move, pos = (spec.slides[cur].pos || {})[key] || [0, 0];
+      const scale = dlg.querySelector(".sd-stage .sd-frame").clientWidth / 1920;
+      drag = { el: hover, key, x: e.clientX, y: e.clientY, ox: pos[0], oy: pos[1], scale, gx: parseFloat(grip.style.left), gy: parseFloat(grip.style.top) };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!drag) return;
+      const dx = Math.round(drag.ox + (e.clientX - drag.x) / drag.scale), dy = Math.round(drag.oy + (e.clientY - drag.y) / drag.scale);
+      drag.el.style.transform = "translate(" + dx + "px," + dy + "px)";
+      drag.now = [dx, dy];
+      grip.style.left = drag.gx + (e.clientX - drag.x) + "px"; grip.style.top = drag.gy + (e.clientY - drag.y) + "px";
+    });
+    window.addEventListener("mouseup", () => {
+      if (!drag) return;
+      if (drag.now) {
+        const sl = spec.slides[cur];
+        sl.pos = sl.pos || {};
+        if (drag.now[0] || drag.now[1]) sl.pos[drag.key] = drag.now; else delete sl.pos[drag.key];
+        queueSave(); renderThumbs();
+      }
+      drag = null; hover = null; grip.hidden = true;
     });
     dlg.addEventListener("change", (e) => {
       if (!spec || !e.target.classList.contains("sd-theme")) return;

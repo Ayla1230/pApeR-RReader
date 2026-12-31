@@ -214,23 +214,37 @@ class Deck:
             _text(slide, px(1660), px(1022), px(140), px(36), str(self.n), size=12, color=FOOT, align="r")
         if s.get("speaker"):
             slide.notes_slide.notes_text_frame.text = _clean(s["speaker"])
+        self.slide, self.pos, self.body_start = slide, (s.get("pos") if isinstance(s.get("pos"), dict) else {}), None
         return slide
+
+    def _shift(self, shapes, key):
+        """使用者在编辑器里拖过的区块：照存下来的位移（1920×1080 设计稿的像素）移动这些图形。"""
+        o = self.pos.get(key)
+        if not (isinstance(o, list) and len(o) == 2):
+            return
+        try:
+            dx, dy = px(float(o[0])), px(float(o[1]))
+        except (TypeError, ValueError):
+            return
+        for sh in shapes:
+            sh.left, sh.top = sh.left + dx, sh.top + dy
 
     def _head(self, slide, s) -> int:
         """小标、标题、副标；回传内容区的起点 y（px）。"""
         y = 70
         eb = _clean(s.get("eyebrow"))
         if eb:
-            _text(slide, px(120), px(y), px(1680), px(40), eb.upper() if eb.isascii() else eb, size=12, color=BAR, bold=True)
+            self._shift([_text(slide, px(120), px(y), px(1680), px(40), eb.upper() if eb.isascii() else eb, size=12, color=BAR, bold=True)], "eyebrow")
             y += 50
-        _text(slide, px(120), px(y), px(1680), px(80), _clean(s.get("title")), size=28, color=INK, bold=True)
+        self._shift([_text(slide, px(120), px(y), px(1680), px(80), _clean(s.get("title")), size=28, color=INK, bold=True)], "title")
         y += 80
         if s.get("sub"):
-            _text(slide, px(120), px(y), px(1680), px(50), _clean(s["sub"]), size=15, color=MUTED)
+            self._shift([_text(slide, px(120), px(y), px(1680), px(50), _clean(s["sub"]), size=15, color=MUTED)], "sub")
             y += 54
         foot = _clean(s.get("foot")) or self.cite
         if foot:
-            _text(slide, px(120), px(1022), px(1500), px(36), foot, size=10, color=FOOT)
+            self._shift([_text(slide, px(120), px(1022), px(1500), px(36), foot, size=10, color=FOOT)], "foot")
+        self.body_start = len(slide.shapes)  # 之后画的都是内容区（body），可以整块拖动
         return y + 30
 
     def _cards(self, slide, cards, x, y, w, h, cols=None, numbered=False):
@@ -253,6 +267,7 @@ class Deck:
             y += (h - (need * rows + gap * (rows - 1))) / 2
             ch = need
         for i, c in enumerate(cards):
+            n0 = len(slide.shapes)
             cx, cy = x + (i % cols) * (cw + gap), y + (i // cols) * (ch + gap)
             # 卡片：左边一道深青色线；重点卡片淡青绿底，其他白底细框
             _box(slide, px(cx), px(cy), px(cw), px(ch), TINT if c.get("warm") else CARD, line=None if c.get("warm") else RULE)
@@ -264,6 +279,7 @@ class Deck:
             if bodies[i]:
                 runs.append((bodies[i], {"size": body, "color": INK}))
             _text(slide, px(cx + 44), px(cy + 24), px(cw - 80), px(ch - 48), runs, anchor="m", spacing=1.3)
+            self._shift(list(slide.shapes)[n0:], f"card.{i}")
 
     def _image(self, slide, src: bytes, x, y, w, h):
         from PIL import Image
@@ -294,6 +310,7 @@ class Deck:
         slide = self._base(s, cover=True)
         meta = self.paper.get("meta") or {}
         self._art(slide, 1260)
+        self.body_start = len(slide.shapes)  # 封面的字整块可以拖
         title = _clean(s.get("title") or meta.get("title_en"))
         # 题目、中文题目、出处、报告人放在同一个文字框里往下排，题目再长也不会叠在一起
         _text(slide, px(120), px(150), px(1060), px(820), [
@@ -359,12 +376,14 @@ class Deck:
         from pptx.enum.shapes import MSO_SHAPE
         from pptx.util import Emu
         for i, c in enumerate(steps):
+            n0 = len(slide.shapes)
             x = 120 + i * (cw + arrow)
             _box(slide, px(x), px(top), px(cw), px(h), TINT if i == n - 1 else CARD, line=None if i == n - 1 else RULE)
             _box(slide, px(x), px(top), px(cw), px(6), ACC)
             _text(slide, px(x + 24), px(top + 24), px(cw - 48), px(h - 48),
                   [(f"{i + 1}\n", {"size": 22, "bold": True, "color": ACC}), (_clean(c.get("head")) + "\n", {"size": 18, "bold": True, "color": ACC}),
                    (_clean(c.get("text")), {"size": body})], anchor="m")
+            self._shift(list(slide.shapes)[n0:], f"card.{i}")
             if i < n - 1:
                 a = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Emu(px(x + cw + 10)), Emu(px(top + h / 2 - 16)), Emu(px(arrow - 20)), Emu(px(32)))
                 a.fill.solid(); a.fill.fore_color.rgb = _rgb("9FB3BA"); a.line.fill.background(); _plain(a)
@@ -473,6 +492,7 @@ class Deck:
     def thanks(self, s):
         slide = self._base(s, cover=True)
         self._art(slide, 1260)
+        self.body_start = len(slide.shapes)  # 封面的字整块可以拖
         _box(slide, px(120), px(380), px(90), px(4), ACC)
         _text(slide, px(120), px(410), px(1060), px(140), _clean(s.get("title")) or tr("谢谢聆听"), size=40, color=BAR, bold=True)
         if s.get("sub"):
@@ -483,6 +503,8 @@ class Deck:
             if not isinstance(s, dict):
                 continue
             getattr(self, str(s.get("kind") or "cards"), self.cards)(s)
+            if self.body_start is not None:
+                self._shift(list(self.slide.shapes)[self.body_start:], "body")
         buf = io.BytesIO()
         self.prs.save(buf)
         return buf.getvalue()

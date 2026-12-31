@@ -81,3 +81,6 @@
 .sd-art .road { left: -140px; top: 560px; bottom: auto; width: 900px; height: 900px; border-radius: 50%; border: 26px solid transparent; border-top-color: #fff; transform: rotate(-20deg); }
 .sd-tbl-img { flex: 1; min-height: 0; } .sd-tbl-img img { max-height: 100%; }
 .sd-theme { width: 100%; }
+.sd-center { position: relative; }
+.sd-grip { position: absolute; z-index: 5; width: 20px; height: 24px; padding: 0; border: 1px solid var(--rule-2); border-radius: 5px; background: var(--surface); color: var(--ink-2); font-size: 14px; line-height: 1; cursor: grab; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.sd-grip:active { cursor: grabbing; }

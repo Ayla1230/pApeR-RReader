@@ -199,7 +199,10 @@
         // 往右：从右边出发；目标在同一排就进左边（同一个框收到多条时错开），在上／下排就进框边
         x1 = a.x + a.w; y1 = cy(a);
         const k = into.get(b) || 0; into.set(b, k + 1);
-        if (Math.abs(cy(b) - cy(a)) < b.h / 2 + 4) { x2 = b.x; y2 = cy(b) + ((k % 5) - 2) * 6; }
+        // 同一排进到同一个框的箭头有几条就上下错开几条；只有一条时对准框的正中间（不会歪一边）
+        const same = effects.filter((o) => o.to === e.to && !groupOf.has(o.from + ">" + o.to) && B.get(o.from) && B.get(o.from).x + B.get(o.from).w <= b.x + 1 &&
+          Math.abs(cy(b) - cy(B.get(o.from))) < b.h / 2 + 4).length;
+        if (Math.abs(cy(b) - cy(a)) < b.h / 2 + 4) { x2 = b.x; y2 = cy(b) + (Math.min(k, 4) - (Math.min(same, 5) - 1) / 2) * 8; }
         else [x2, y2] = edge(b, x1, y1);
       } else { [x1, y1] = edge(a, cx(b), cy(b)); [x2, y2] = edge(b, cx(a), cy(a)); }
       lines.push(line(x1, y1, x2, y2));
@@ -279,9 +282,18 @@
       const w = Math.max(170, Math.min(240, Math.max(textWidth(title, 13), ...rows.map((r) => textWidth(r, 13))) + 32));
       const h = 34 + rows.length * 19 + 10;
       const lastCol = colX[maxL] + colW[maxL];
-      const cxr = Math.min(GW - PAD, lastCol) - w;
+      // 放在依变数正下方，虚线箭头指向依变数（下面没有调节变数挡着时）
+      const dvs = [...B.entries()].filter(([n]) => items[n].role === "dv").map(([, b]) => b).sort((p, q) => (q.x - p.x) || (q.y + q.h - p.y - p.h));
+      const dv = dvs[0];
+      let cxr = Math.min(GW - PAD, lastCol) - w;
+      if (dv) cxr = Math.max(PAD, Math.min(GW - PAD - w, cx(dv) - w / 2));
       const top = height - PAD + 24;
-      ctrlSvg = '<rect x="' + cxr.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h + '" fill="#fff" stroke="#555" stroke-width="1" stroke-dasharray="5 4"/>' +
+      if (dv && !botBoxes.length) {
+        const gBottom = groups.length && groups.some((list) => list.some((e2) => B.get(e2.to) === dv)) ? Math.max(...dvs.filter((b) => b.x === dv.x).map((b) => b.y + b.h)) + 14 : dv.y + dv.h;
+        ctrlSvg += '<path d="M' + (cxr + w / 2).toFixed(1) + " " + top.toFixed(1) + "L" + (cxr + w / 2).toFixed(1) + " " + (gBottom + 2).toFixed(1) +
+          '" fill="none" stroke="#555" stroke-width="1" stroke-dasharray="5 4" marker-end="url(#fw-arrow)"/>';
+      }
+      ctrlSvg += '<rect x="' + cxr.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h + '" fill="#fff" stroke="#555" stroke-width="1" stroke-dasharray="5 4"/>' +
         '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 23).toFixed(1) + '" font-size="13" font-weight="700" fill="' + INK + '">' + esc(title) + "</text>" +
         rows.map((t, i) => '<text x="' + (cxr + 16).toFixed(1) + '" y="' + (top + 44 + i * 19).toFixed(1) + '" font-size="13" fill="' + LINE + '">' + esc(t) + "</text>").join("");
       height = top + h + PAD;
