@@ -2338,5 +2338,12 @@
   "这篇的简报正在做": "Slides for this paper are being made",
   "（列数较多，只列前 {n} 列，完整表格见原文）": " (first {n} rows only; see the paper for the full table)",
   "AI 把这篇整理成报告用的投影片，可以直接改字或叫 AI 改，再汇出 PowerPoint。": "AI turns this paper into presentation slides. Edit the text or ask AI to revise, then export PowerPoint.",
-  "打开简报": "Open slides"
+  "打开简报": "Open slides",
+  "色调": "Color theme",
+  "青灰": "Slate teal",
+  "藏青": "Navy",
+  "米褐": "Sand",
+  "鼠尾草绿": "Sage",
+  "灰紫": "Plum",
+  "黑白灰": "Mono"
 }

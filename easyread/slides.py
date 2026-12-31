@@ -19,8 +19,16 @@ _busy: set[str] = set()
 MAX_CHARS = 60000
 
 # 配色（照报告简报的 deck.css）
-BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE = (
-    "F7F7F4", "3F5B6E", "3E6670", "22313C", "6B7780", "E3EBE9", "FFFFFF", "D5DDE2", "8A949B", "CFD8DC")
+# 色调（全部浅色底）：bg 底色、bar 顶端细条、acc 重点色、ink 字、muted 副标、tint 淡底、card 卡片、rule 框线、foot 页尾字、line 页尾线
+THEMES = {
+    "teal": ("F7F7F4", "3F5B6E", "3E6670", "22313C", "6B7780", "E3EBE9", "FFFFFF", "D5DDE2", "8A949B", "CFD8DC"),   # 青灰（预设，参考鄭芳旻）
+    "navy": ("F6F7F9", "1F3A5F", "2E5A88", "1C2733", "5F6B7A", "E2EAF3", "FFFFFF", "D3DCE6", "8792A0", "CDD6E0"),   # 藏青
+    "sand": ("FAF7F1", "7A5C3E", "9A6B3F", "2E2721", "7A6E62", "F1E7D8", "FFFFFF", "E3D8C8", "9A8F84", "DDD2C2"),   # 米褐
+    "sage": ("F6F8F4", "4D6B4F", "5E7F5A", "222B22", "687363", "E4ECDF", "FFFFFF", "D4DDCE", "8B9585", "CBD5C5"),   # 鼠尾草绿
+    "plum": ("F8F6F8", "5B4466", "7A5A86", "2A2230", "706878", "ECE4F0", "FFFFFF", "DDD3E2", "958C9B", "D6CCDC"),   # 灰紫
+    "mono": ("FAFAFA", "333333", "555555", "1A1A1A", "6E6E6E", "EDEDED", "FFFFFF", "D9D9D9", "8F8F8F", "D0D0D0"),   # 黑白灰
+}
+BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE = THEMES["teal"]
 SANS, SERIF = "Microsoft JhengHei", "Times New Roman"  # i18n-ok: 字体名称（中文微软正黑体、英文 Times）
 
 
@@ -75,7 +83,7 @@ def prompt(paper: dict, target: str, text: str, has_framework: bool) -> str:
         + ("- framework：放研究架構圖（程式會畫），cards 2–4 張說明假設\n" if has_framework else "")  # i18n-ok
         + "- refs：參考文獻，bullets 列這份報告提到的主要文獻（照原文參考文獻寫，不要編造）\n"  # i18n-ok
         "- thanks：致謝頁\n"  # i18n-ok
-        "原文的每張重要圖表都要放（figure／table），研究架構與假設一定要有一頁。\n"  # i18n-ok
+        "原文的每張圖和表都要各放一頁（figure／table，程式會放原文的截圖，不要自己重打表格內容），研究架構與假設一定要有一頁。\n"  # i18n-ok
         "每張投影片的欄位：kind、section、eyebrow（「第一部分｜English keyword」這種小標）、title（標題，20 字內）、sub（副標，一句話，可省略）、"  # i18n-ok
         "cards、steps、bullets、statement、figure、table、callout、foot、speaker。\n"  # i18n-ok
         '只輸出一個 JSON 物件，不要任何別的文字（cite 是每頁底部的出處，寫「作者 (年份). 題目. 期刊.」）：{"cite": "…", "sections": ["背景與研究問題", "…"], "slides": [{"kind": "cover", "section": 0, "title": "…", "sub": "…", "authors": "…", "speaker": "…"}, '  # i18n-ok
@@ -155,6 +163,12 @@ def _text(slide, x, y, w, h, runs, size=15, color=INK, bold=False, serif=False, 
     return tb
 
 
+def _mix(color: str, amount: float) -> str:
+    """颜色和白色混合（amount 是原色的比例），封面抽象图跟着色调变。"""
+    c = [int(color[i:i + 2], 16) for i in (0, 2, 4)]
+    return "".join(f"{round(v * amount + 255 * (1 - amount)):02X}" for v in c)
+
+
 def _units(s: str) -> float:
     return sum(1 if ord(c) > 0x2e80 else 0.55 for c in str(s))
 
@@ -178,7 +192,7 @@ def px(v):
 
 
 class Deck:
-    def __init__(self, paper: dict, spec: dict, root, framework_png: bytes | None):
+    def __init__(self, paper: dict, spec: dict, root, framework_png: bytes | None, tables: dict | None = None):
         from pptx import Presentation
         from pptx.util import Emu
         self.paper, self.spec, self.root, self.fw = paper, spec, root, framework_png
@@ -187,6 +201,7 @@ class Deck:
         self.blank = self.prs.slide_layouts[6]
         self.blocks = {b.get("id"): b for b in paper.get("blocks", [])}
         self.n = 0
+        self.tables = tables or {}  # 表 id → 原文表格截图（相对路径）
         self.cite = _clean(spec.get("cite"))  # 每页底部的出处（AI 给的「作者 (年份). 题目.」）
 
     def _base(self, s: dict, cover=False):
@@ -268,8 +283,8 @@ class Deck:
         """封面右边的浅色抽象图：几块高低不同的淡青灰色块和一道弯路（不用深色底）。"""
         from pptx.enum.shapes import MSO_SHAPE
         from pptx.util import Emu
-        _box(slide, px(x0), px(14), px(1920 - x0), px(1066), "EEF2F1")
-        for x, top, w, color in ((x0 + 60, 260, 170, "DCE5E4"), (x0 + 250, 120, 220, "C9D7D8"), (x0 + 480, 330, 200, "B7C9CC")):
+        _box(slide, px(x0), px(14), px(1920 - x0), px(1066), _mix(TINT, 0.45))
+        for x, top, w, color in ((x0 + 60, 260, 170, TINT), (x0 + 250, 120, 220, _mix(ACC, 0.22)), (x0 + 480, 330, 200, _mix(ACC, 0.34))):
             _box(slide, px(x), px(top), px(w), px(1080 - top), color)
         o = slide.shapes.add_shape(MSO_SHAPE.ARC, Emu(px(x0 - 140)), Emu(px(560)), Emu(px(900)), Emu(px(900)))
         o.line.color.rgb = _rgb("FFFFFF"); o.line.width = Emu(px(26)); _plain(o)
@@ -285,7 +300,7 @@ class Deck:
             (title + "\n", {"size": 34 if _units(title) < 70 else 28, "bold": True, "color": BAR}),
             (_clean(s.get("sub") or meta.get("title_zh")) + "\n\n", {"size": 20, "bold": True, "color": ACC}),
             (_clean(s.get("authors")) + "\n\n", {"size": 14, "color": MUTED}),
-            (tr("报告人："), {"size": 16, "color": INK})], spacing=1.3)
+            (_clean(s.get("presenter")) or tr("报告人："), {"size": 16, "color": INK})], spacing=1.3)
         _box(slide, px(120), px(120), px(90), px(4), ACC)
 
     def outline(self, s):
@@ -386,6 +401,20 @@ class Deck:
             return self.cards(s)
         slide = self._base(s)
         y = self._head(slide, s)
+        img = self.tables.get(b.get("id"))
+        if img and (self.root / img).is_file():
+            # 一律放原文表格的截图（重排的表格容易超出版面、漏栏），旁边或下面放一句重点
+            callout = _clean(s.get("callout"))
+            h = 980 - y - (110 if callout else 0) - 46
+            self._image(slide, (self.root / img).read_bytes(), 120, y, 1680, h)
+            cap = _clean(b.get("caption_zh") or b.get("caption_en"))
+            _text(slide, px(120), px(y + h + 8), px(1680), px(36), cap, size=12, color=MUTED, align="c")
+            if callout:
+                ty = y + h + 50
+                _box(slide, px(120), px(ty), px(1680), px(80), TINT)
+                _box(slide, px(120), px(ty), px(8), px(80), ACC)
+                _text(slide, px(160), px(ty + 8), px(1600), px(64), callout, size=16, color=INK, bold=True, anchor="m")
+            return
         head = [[_clean(c) for c in r] for r in (b.get("head") or [])]
         rows = [[_clean(c) for c in r] for r in (b.get("rows") or [])]
         allr = head + rows
@@ -459,8 +488,43 @@ class Deck:
         return buf.getvalue()
 
 
-def build(paper: dict, spec: dict, root, framework_png: bytes | None = None) -> bytes:
-    return Deck(paper, spec, root, framework_png).build()
+def build(paper: dict, spec: dict, root, framework_png: bytes | None = None, tables: dict | None = None) -> bytes:
+    """照 spec["theme"] 的色调排版（排版时暂时换掉上面的颜色常数，用锁避免两篇同时汇出互相干扰）。"""
+    global BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE
+    with _theme_lock:
+        BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE = THEMES.get(str(spec.get("theme") or "teal"), THEMES["teal"])
+        try:
+            return Deck(paper, spec, root, framework_png, tables).build()
+        finally:
+            BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE = THEMES["teal"]
+
+
+_theme_lock = threading.Lock()
+
+
+def table_images(ws, paper: dict | None = None) -> dict:
+    """每张表的原文截图（相对路径）：已有 orig_src 就用；没有就照原页上的位置现截一张。截不到的表不列。"""
+    from . import figures
+    paper = paper if paper is not None else (ws.load("paper") or {})
+    layout = ws.load("layout") or {}
+    out = {}
+    for b in paper.get("blocks", []):
+        if b.get("type") != "table":
+            continue
+        rel = b.get("orig_src")
+        if rel and (ws.root / rel).is_file():
+            out[b["id"]] = rel
+            continue
+        loc = layout.get(b.get("id")) or {}
+        box, page = figures.figure_box(loc.get("box")), loc.get("page")
+        if not box or not isinstance(page, int) or loc.get("src") not in ("graphic", "caption", "manual"):
+            continue
+        try:
+            box = figures._display_box(box, loc, layout, page) or box
+            out[b["id"]] = figures.crop(ws.root, page, box)
+        except Exception:  # noqa: BLE001
+            continue  # 原页截不到（PDF 不在）：简报改用重排的表格
+    return out
 
 
 def _spec_path(ws):
@@ -508,6 +572,28 @@ def _ask(ws, cfg, text_prompt, cancel=None, meter=None):
     return raw
 
 
+def ensure_visuals(spec: dict, paper: dict) -> dict:
+    """原文的每张图、每张表都要有一页：AI 漏掉的，照原文顺序补在参考文献／致谢之前。"""
+    slides = spec.get("slides") or []
+    used = {sl.get("figure") for sl in slides} | {sl.get("table") for sl in slides}
+    missing = []
+    for b in paper.get("blocks", []):
+        kind = b.get("type")
+        if b.get("id") in used or kind not in ("figure", "table"):
+            continue
+        if kind == "figure" and not b.get("src") or kind == "table" and not (b.get("head") or b.get("rows")):
+            continue
+        cap = _clean(b.get("caption_zh") or b.get("caption_en"))
+        title = re.sub(r"^\S*\s*[0-9A-Za-z.]+[：:．.]\s*", "", cap)[:30] or cap[:30]  # i18n-ok: 比对图表编号
+        missing.append({"kind": kind, kind: b["id"], "section": 0, "eyebrow": cap.split("：")[0][:20] if "：" in cap else "",  # i18n-ok: 比对题注
+                        "title": title, "foot": f"資料：原文第 {b.get('page')} 頁。" if b.get("page") else ""})  # i18n-ok: 简报内容（会转简体／繁体）
+    if missing:
+        end = next((i for i, sl in enumerate(slides) if sl.get("kind") in ("refs", "thanks")), len(slides))
+        slides[end:end] = missing
+        spec["slides"] = slides
+    return spec
+
+
 def generate(ws, cfg: dict, has_framework: bool = True, cancel=None, meter=None) -> dict:
     """请模型把整篇排成简报大纲，存进 slides.json。"""
     with _Busy(ws):
@@ -518,7 +604,8 @@ def generate(ws, cfg: dict, has_framework: bool = True, cancel=None, meter=None)
         raw = _ask(ws, cfg, prompt(paper, langs.of_paper(paper.get("meta")), text, has_framework), cancel, meter)
         if not isinstance(raw, dict) or not raw.get("slides"):
             raise ValueError(tr("AI 没有给出简报大纲，请再试一次"))
-        return save(ws, {"cite": raw.get("cite") or "", "sections": raw.get("sections") or [], "slides": raw["slides"]})
+        spec = {"cite": raw.get("cite") or "", "sections": raw.get("sections") or [], "slides": [x for x in raw["slides"] if isinstance(x, dict)]}
+        return save(ws, ensure_visuals(spec, paper))
 
 
 def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=None, meter=None) -> dict:
@@ -540,6 +627,9 @@ def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=Non
             f"你在幫研究生修改課堂報告投影片，內容用{name}。投影片的 JSON 格式和原本一樣（kind、section、eyebrow、title、sub、cards、steps、bullets、statement、figure、table、callout、foot、speaker；"  # i18n-ok
             "kind 可用 cover、outline、cards、list（items）、flow、key、figure、table、framework、refs、thanks；figure／table 填原文 [FIGURE id=…]／[TABLE id=…] 的 id）。"  # i18n-ok
             "不要編造原文沒有的數字；沒被要求改的內容保持不變。\n"  # i18n-ok
+            f"色調可以選：teal（青灰）、navy（藏青）、sand（米褐）、sage（綠）、plum（灰紫）、mono（黑白灰），全部是淺色底，不能用深色底；目前是 {spec.get('theme') or 'teal'}。"  # i18n-ok
+            "如果要求只是改色調，只輸出 {\"theme\": \"選好的色調\"}，不用輸出投影片；"  # i18n-ok
+            "如果要求改排版，可以換每頁的 kind（例如字多的 cards 改成 list、流程改成 flow）、拆頁或合併頁，也可以同時給 theme。\n"  # i18n-ok
             + (f"目前這一頁（第 {int(index) + 1} 頁）：\n{current}\n\n修改要求：{instruction}\n\n"  # i18n-ok
                "只輸出一個 JSON 物件：{\"slides\": [改好的這一頁]}；如果要求是把這頁拆成幾頁，就放幾頁。\n\n" if one else  # i18n-ok
                f"目前整份簡報：\n{current}\n\n修改要求：{instruction}\n\n只輸出一個 JSON 物件：{{\"sections\": […], \"slides\": [整份改好的投影片]}}。\n\n")  # i18n-ok
@@ -547,13 +637,19 @@ def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=Non
         )
         raw = _ask(ws, cfg, ask, cancel, meter)
         new = raw.get("slides") if isinstance(raw, dict) else None
-        if not isinstance(new, list) or not new:
-            raise ValueError(tr("AI 没有给出修改后的投影片，请再试一次"))
+        theme = str(raw.get("theme") or "") if isinstance(raw, dict) else ""
         spec = load(ws) or spec  # 等 AI 的时候使用者可能又改了别页
+        if theme in THEMES:
+            spec["theme"] = theme
+        if not isinstance(new, list) or not new:
+            if theme in THEMES:
+                return save(ws, spec)  # 只换色调
+            raise ValueError(tr("AI 没有给出修改后的投影片，请再试一次"))
         if one:
             spec["slides"][int(index):int(index) + 1] = [x for x in new if isinstance(x, dict)]
         else:
-            spec = {"cite": raw.get("cite") or spec.get("cite") or "", "sections": raw.get("sections") or spec.get("sections") or [], "slides": new}
+            spec = {"cite": raw.get("cite") or spec.get("cite") or "", "theme": spec.get("theme") or "teal",
+                    "sections": raw.get("sections") or spec.get("sections") or [], "slides": new}
         return save(ws, spec)
 
 
@@ -564,7 +660,7 @@ def export(ws, framework_png: bytes | None = None) -> tuple[str, bytes]:
         raise ValueError(tr("还没有简报，请先生成"))
     meta = paper.get("meta") or {}
     name = re.sub(r'[\\/:*?"<>|]', "", meta.get("short_zh") or meta.get("title_en") or "paper")[:60]
-    return name + tr("-简报.pptx"), build(paper, spec, ws.root, framework_png)
+    return name + tr("-简报.pptx"), build(paper, spec, ws.root, framework_png, table_images(ws, paper))
 
 
 def _convert(obj, convert):

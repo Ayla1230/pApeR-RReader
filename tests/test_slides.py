@@ -44,6 +44,37 @@ class SlidesTest(unittest.TestCase):
             self.assertEqual(len(prs.slides), 4)
             self.assertIn(prs.slides[0].notes_slide.notes_text_frame.text, ("开场", "開場"))
 
+    def test_table_uses_original_crop_and_missing_visuals_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = _ws(d)
+            from PIL import Image
+            (ws.root / "figures").mkdir()
+            Image.new("RGB", (400, 200), "white").save(ws.root / "figures" / "crop-t1.webp")
+            paper = ws.load("paper")
+            paper["blocks"][1]["orig_src"] = "figures/crop-t1.webp"
+            (ws.root / "paper.json").write_text(json.dumps(paper), encoding="utf-8")
+            no_table = {"slides": [s for s in SPEC["slides"] if s["kind"] != "table"]}
+            with mock.patch.object(slides.engines, "run", return_value=json.dumps(no_table)):
+                spec = slides.generate(ws, {"engine": "codex"})
+            self.assertEqual(spec["slides"][-1].get("table"), "t1")  # AI 漏掉的表补上
+            self.assertEqual(slides.table_images(ws), {"t1": "figures/crop-t1.webp"})
+            from pptx import Presentation
+            import io
+            prs = Presentation(io.BytesIO(slides.export(ws)[1]))
+            pics = [sh for sh in prs.slides[-1].shapes if sh.shape_type == 13]
+            self.assertEqual(len(pics), 1)  # 表格页放的是原文截图
+            self.assertFalse(any(sh.has_table for sh in prs.slides[-1].shapes))
+
+    def test_revise_theme_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = _ws(d)
+            slides.save(ws, json.loads(json.dumps(SPEC)))
+            with mock.patch.object(slides.engines, "run", return_value='{"theme": "sand"}'):
+                spec = slides.revise(ws, {"engine": "codex"}, "整份換成米色系", None)
+            self.assertEqual(spec["theme"], "sand")
+            self.assertEqual(len(spec["slides"]), 3)
+            slides.export(ws)  # 换色调后照样能汇出
+
     def test_save_rejects_bad_data(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):

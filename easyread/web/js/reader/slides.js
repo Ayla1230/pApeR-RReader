@@ -4,8 +4,23 @@
 (function (PR) {
   "use strict";
   const S = PR.state;
-  let spec = null, cur = 0, dlg = null, saveTimer = 0, busy = false;
+  let spec = null, cur = 0, dlg = null, saveTimer = 0, busy = false, tables = {};  // tables：表 id → 原文表格截图
 
+  // 色调（和 slides.py 的 THEMES 一样，全部浅色底）：bg、bar、acc、ink、muted、tint、card、rule、foot、line
+  const THEMES = {
+    teal: ["青灰", "#F7F7F4", "#3F5B6E", "#3E6670", "#22313C", "#6B7780", "#E3EBE9", "#FFFFFF", "#D5DDE2", "#8A949B", "#CFD8DC"],  // i18n-ok: 名称在下面用 PR.t 翻译
+    navy: ["藏青", "#F6F7F9", "#1F3A5F", "#2E5A88", "#1C2733", "#5F6B7A", "#E2EAF3", "#FFFFFF", "#D3DCE6", "#8792A0", "#CDD6E0"],  // i18n-ok: 名称在下面用 PR.t 翻译
+    sand: ["米褐", "#FAF7F1", "#7A5C3E", "#9A6B3F", "#2E2721", "#7A6E62", "#F1E7D8", "#FFFFFF", "#E3D8C8", "#9A8F84", "#DDD2C2"],  // i18n-ok: 名称在下面用 PR.t 翻译
+    sage: ["鼠尾草绿", "#F6F8F4", "#4D6B4F", "#5E7F5A", "#222B22", "#687363", "#E4ECDF", "#FFFFFF", "#D4DDCE", "#8B9585", "#CBD5C5"],  // i18n-ok: 名称在下面用 PR.t 翻译
+    plum: ["灰紫", "#F8F6F8", "#5B4466", "#7A5A86", "#2A2230", "#706878", "#ECE4F0", "#FFFFFF", "#DDD3E2", "#958C9B", "#D6CCDC"],  // i18n-ok: 名称在下面用 PR.t 翻译
+    mono: ["黑白灰", "#FAFAFA", "#333333", "#555555", "#1A1A1A", "#6E6E6E", "#EDEDED", "#FFFFFF", "#D9D9D9", "#8F8F8F", "#D0D0D0"],  // i18n-ok: 名称在下面用 PR.t 翻译
+  };
+  function applyTheme() {
+    const t = THEMES[(spec && spec.theme) || "teal"] || THEMES.teal;
+    ["bg", "bar", "acc", "ink", "muted", "tint", "card", "rule", "foot", "line"].forEach((k, i) => dlg.style.setProperty("--sd-" + k, t[i + 1]));
+    const sel = dlg.querySelector(".sd-theme");
+    if (sel) sel.value = (spec && spec.theme) || "teal";
+  }
   const esc = (s) => PR.esc(String(s == null ? "" : s));
   const blocks = () => Object.fromEntries(((S.paper && S.paper.blocks) || []).map((b) => [b.id, b]));
   const ed = (f, text, cls, tag) => "<" + (tag || "p") + ' class="' + (cls || "") + '" data-f="' + f + '" contenteditable="true" spellcheck="false">' + esc(text) + "</" + (tag || "p") + ">";
@@ -31,7 +46,7 @@
     if (k === "cover") {
       return '<div class="sd-slide cover"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div>' +
         '<div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title, "sd-cover-title") + ed("sub", s.sub, "sd-cover-sub") + ed("authors", s.authors, "sd-cover-auth") +
-        '<p class="sd-cover-me">' + esc(PR.t("报告人：")) + "</p></div></div>";
+        ed("presenter", s.presenter != null ? s.presenter : PR.t("报告人："), "sd-cover-me") + "</div></div>";
     }
     if (k === "thanks") return '<div class="sd-slide cover thanks"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div><div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title || PR.t("谢谢聆听"), "sd-thanks") + ed("sub", s.sub, "sd-cover-sub") + "</div></div>";
     let body = "";
@@ -54,7 +69,7 @@
       body = '<div class="sd-split"><div class="sd-fig">' + (svg || '<p class="sd-empty">' + esc(PR.t("先在「研究脉络」画出研究架构图，这里就会放进去。")) + "</p>") + "</div>" + cardsHtml(s.cards, "cards", { cols: 1 }) + "</div>";
     } else if (k === "table" && B[s.table]) {
       const b = B[s.table];
-      body = tableHtml(b) + '<p class="sd-cap">' + esc(b.caption_zh || b.caption_en || "") + "</p>" + (s.callout != null ? '<div class="sd-callout">' + ed("callout", s.callout, "") + "</div>" : "");
+      body = (tables[b.id] ? '<figure class="sd-fig sd-tbl-img"><img src="' + PR.imageUrl(tables[b.id]) + '" alt=""></figure>' : tableHtml(b)) + '<p class="sd-cap">' + esc(b.caption_zh || b.caption_en || "") + "</p>" + (s.callout != null ? '<div class="sd-callout">' + ed("callout", s.callout, "") + "</div>" : "");
     } else if (k === "refs") body = '<div class="sd-refs">' + (s.bullets || []).map((t, j) => ed("bullets." + j, t, "")).join("") + "</div>";
     else body = cardsHtml(s.cards || (s.bullets || []).map((t) => ({ head: "", text: t })), "cards");
     return '<div class="sd-slide"><i class="sd-bar"></i><i class="sd-footline"></i><p class="sd-pg">' + (i + 1) + "</p>" +
@@ -85,14 +100,22 @@
       return;
     }
     cur = Math.max(0, Math.min(cur, spec.slides.length - 1));
-    list.innerHTML = spec.slides.map((s, i) => '<button class="sd-thumb' + (i === cur ? " on" : "") + '" data-i="' + i + '"><span class="sd-frame">' + slideHtml(s, i) + "</span><em>" + (i + 1) + "</em></button>").join("");
-    list.querySelectorAll(".sd-frame").forEach((f) => { f.querySelectorAll("[contenteditable]").forEach((e) => e.removeAttribute("contenteditable")); scaleFit(f); });
+    applyTheme();
+    renderThumbs();
     stage.innerHTML = '<div class="sd-frame big">' + slideHtml(spec.slides[cur], cur) + "</div>";
     scaleFit(stage.querySelector(".sd-frame"));
     const side = dlg.querySelector(".sd-side-panel");
     side.hidden = false;
     side.querySelector(".sd-notes").value = spec.slides[cur].speaker || "";
     side.querySelector(".sd-count").textContent = PR.t("第 {n} / {total} 页", { n: cur + 1, total: spec.slides.length });
+  }
+
+  /* 只重画左边的缩图（改字时不能重画中间那张，不然正在编辑的框会被换掉、点不进去） */
+  function renderThumbs() {
+    const list = dlg.querySelector(".sd-thumbs"), top = list.scrollTop;
+    list.innerHTML = spec.slides.map((s, i) => '<button class="sd-thumb' + (i === cur ? " on" : "") + '" data-i="' + i + '"><span class="sd-frame">' + slideHtml(s, i) + "</span><em>" + (i + 1) + "</em></button>").join("");
+    list.querySelectorAll(".sd-frame").forEach((f) => { f.querySelectorAll("[contenteditable]").forEach((e) => e.removeAttribute("contenteditable")); scaleFit(f); });
+    list.scrollTop = top;
   }
 
   function queueSave() {
@@ -169,6 +192,8 @@
       '<aside class="sd-side-panel"><div class="sd-row"><b class="sd-count"></b><span class="grow"></span>' +
       '<button class="btn icon line sm" data-sd="up" title="' + esc(PR.t("往前移")) + '">↑</button><button class="btn icon line sm" data-sd="down" title="' + esc(PR.t("往后移")) + '">↓</button>' +
       '<button class="btn icon line sm" data-sd="dup" title="' + esc(PR.t("复制这页")) + '">⧉</button><button class="btn icon line sm" data-sd="del" title="' + esc(PR.t("删除这页")) + '">✕</button></div>' +
+      '<label class="sd-label">' + esc(PR.t("色调")) + '</label><select class="input sd-theme">' +
+      Object.entries(THEMES).map(([k, t]) => '<option value="' + k + '">' + esc(PR.t(t[0])) + "</option>").join("") + "</select>" +
       '<label class="sd-label">' + esc(PR.t("请 AI 修改")) + '</label><textarea class="input sd-ask" rows="4" placeholder="' + esc(PR.t("例如：这页字太多，拆成两页；把结果改成表格；加上样本数")) + '"></textarea>' +
       '<div class="sd-row"><button class="btn accent sm" data-sd="revise-one">' + esc(PR.t("改这一页")) + '</button><button class="btn line sm" data-sd="revise-all">' + esc(PR.t("改整份")) + "</button></div>" +
       '<label class="sd-label">' + esc(PR.t("讲稿")) + '</label><textarea class="input sd-notes" rows="8"></textarea>' +
@@ -200,13 +225,17 @@
         render(); queueSave();
       }
     });
+    dlg.addEventListener("change", (e) => {
+      if (!spec || !e.target.classList.contains("sd-theme")) return;
+      spec.theme = e.target.value; applyTheme(); queueSave();
+    });
     dlg.addEventListener("input", (e) => {
       if (!spec) return;
       if (e.target.classList.contains("sd-notes")) { spec.slides[cur].speaker = e.target.value; return queueSave(); }
       const f = e.target.closest("[data-f]");
       if (f && f.closest(".sd-stage")) { setPath(spec.slides[cur], f.dataset.f, f.innerText.replace(/\n+$/, "")); queueSave(); }
     });
-    dlg.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest(".sd-stage [data-f]")) render(); });  // 离开编辑时更新缩图
+    dlg.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest(".sd-stage [data-f]")) renderThumbs(); });  // 离开编辑时只更新缩图
     window.addEventListener("resize", () => dlg.classList.contains("open") && render());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dlg.classList.contains("open")) close(); });
   }
@@ -215,7 +244,7 @@
     if (!dlg) build();
     dlg.classList.add("open");
     render();
-    try { const r = await PR.api("/api/p/" + PR.pid + "/slides", { method: "POST", body: { op: "get" } }); spec = r.spec; } catch (e) { /* 还没有简报 */ }
+    try { const r = await PR.api("/api/p/" + PR.pid + "/slides", { method: "POST", body: { op: "get" } }); spec = r.spec; tables = r.tables || {}; } catch (e) { /* 还没有简报 */ }
     render();
   }
   function close() { dlg.classList.remove("open"); }

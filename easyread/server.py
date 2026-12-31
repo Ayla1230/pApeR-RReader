@@ -552,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
                 if op == "export":
                     name, data = slides.export(ws, slides.decode_png(body.get("framework_png")))
                     return self._json(200, {"filename": name, "base64": base64.b64encode(data).decode()})
-                return self._json(200, {"spec": slides.load(ws)})
+                return self._json(200, {"spec": slides.load(ws), "tables": slides.table_images(ws)})
             if action == "relocate":  # 原页对位：重算每段在原 PDF 上的位置；缺文字资料就先重抽，算完回报对上几段
                 from . import pdfwork
                 if (ws.load("job") or {}).get("state") in ("queued", "running"):
