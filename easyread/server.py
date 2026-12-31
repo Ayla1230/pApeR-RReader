@@ -1,6 +1,7 @@
 """本地服务：只监听 127.0.0.1。文献库页、阅读页、数据接口、导入、后台任务。"""
 from __future__ import annotations
 
+import base64
 import json
 import mimetypes
 import os
@@ -538,6 +539,20 @@ class Handler(BaseHTTPRequestHandler):
                     ws.update("paper", lambda p: (p.pop("variables", None), p)[1])
                     return self._json(200, {"variables": None})
                 return self._json(200, {"variables": variables.extract(ws, config.load())})
+            if action == "slides":  # 论文简报：生成、照指示修改、存使用者的编辑、汇出 .pptx（slides.py）
+                from . import slides
+                op = str(body.get("op") or "get")
+                if op == "generate":
+                    return self._json(200, {"spec": slides.generate(ws, config.load(), bool(body.get("framework", True)))})
+                if op == "revise":
+                    idx = body.get("index")
+                    return self._json(200, {"spec": slides.revise(ws, config.load(), str(body.get("instruction") or ""), None if idx is None else int(idx))})
+                if op == "save":
+                    return self._json(200, {"spec": slides.save(ws, body.get("spec"))})
+                if op == "export":
+                    name, data = slides.export(ws, slides.decode_png(body.get("framework_png")))
+                    return self._json(200, {"filename": name, "base64": base64.b64encode(data).decode()})
+                return self._json(200, {"spec": slides.load(ws)})
             if action == "relocate":  # 原页对位：重算每段在原 PDF 上的位置；缺文字资料就先重抽，算完回报对上几段
                 from . import pdfwork
                 if (ws.load("job") or {}).get("state") in ("queued", "running"):
