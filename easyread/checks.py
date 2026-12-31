@@ -106,7 +106,33 @@ def block_problems(blocks: list[dict], refs: set[str] | None = None) -> tuple[li
                     for n in re.split(r"\s*[,–-]\s*", m.group(1)):
                         if n not in refs:
                             problems.append(f"{bid}：引用 [{n}] 不在参考文献里")  # i18n-ok
+        problems += _math_parity(b)
     return problems, tex
+
+
+def _tex_set(text: str) -> list[str]:
+    out = []
+    for m in _MATH.finditer(prose(text or "")):
+        t = re.sub(r"\s+", "", next(g for g in m.groups() if g is not None))
+        out.append(re.sub(r"([_^])\{(\\?[A-Za-z0-9])\}", r"\1\2", t))  # u_{i} 和 u_i 算同一个
+    return out
+
+
+def _math_parity(b: dict) -> list[str]:
+    """译文要保留原文的每个行内公式：en 有、zh 没有的公式（被翻掉、拆散或改写成文字）交给模型补回去。"""
+    from collections import Counter
+    pairs = [(b.get("en"), b.get("zh"))]
+    if isinstance(b.get("items"), list):
+        pairs += [(it.get("en"), it.get("zh")) for it in b["items"] if isinstance(it, dict)]
+    pairs.append((b.get("caption_en"), b.get("caption_zh")))
+    lost = Counter()
+    for en, zh in pairs:
+        if en and zh:
+            lost += Counter(_tex_set(en)) - Counter(_tex_set(zh))
+    if not lost:
+        return []
+    shown = "、".join("$" + t + "$" for t in list(lost)[:4])  # i18n-ok: 交给模型的问题清单
+    return [f"{b.get('id')}：译文少了原文的公式 {shown}，请在 zh 对应位置照原样保留（同样写成 $TeX$，不要翻成文字或拆开）"]  # i18n-ok
 
 
 def tex_problems(items: list) -> list[str]:

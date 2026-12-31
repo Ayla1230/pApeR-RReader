@@ -117,7 +117,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 
 _MATH = re.compile(r"\$[^$]*\$")
 _ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "14"  # 段落开头太短时不用它找、对到的范围太长时换下一个开头（v2.0.4）； 双栏论文的通栏表格撑满整页宽（v2.0.2）； 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
+LOCATE_VERSION = "15"  # 行间公式照前后段之间的字定位（v2.0.4）； 段落开头太短时不用它找、对到的范围太长时换下一个开头（v2.0.4）； 双栏论文的通栏表格撑满整页宽（v2.0.2）； 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
 
 
 def _norm(s: str) -> str:
@@ -429,6 +429,9 @@ def _locate(root: Path, detail: bool = True) -> dict:
         except Exception:  # noqa: BLE001 —— 一段对不上（格式怪、文字层异常）不要连累整篇都没有原页框
             from .log import log
             log.exception("定位段落失败 %s %s", root.name, block.get("id"))
+    _locate_math(paper.get("blocks", []), layout, stream)
+    for loc in layout.values():
+        loc.pop("_rng", None)  # 只在这里用：段落在这页文字串里的起讫位置
     _extend_captioned(paper.get("blocks", []), layout, root)
     _clamp_overlaps(layout)
     _fill_gaps(paper.get("blocks", []), layout)
@@ -491,7 +494,7 @@ def _locate_text(block: dict, layout: dict, cursor: dict, stream, page_text, tot
         if a < 0:
             continue
         boxes = _boxes(chars, idx, a, end)
-        layout[bid] = {"page": pn, "box": _bounds(boxes), "src": "text" if b >= 0 else "head"}
+        layout[bid] = {"page": pn, "box": _bounds(boxes), "src": "text" if b >= 0 else "head", "_rng": [a, end]}
         if len(boxes) > 1:
             layout[bid]["boxes"] = boxes
         if block.get("type") in ("figure", "table"):
@@ -505,6 +508,66 @@ def _locate_text(block: dict, layout: dict, cursor: dict, stream, page_text, tot
                 layout[bid]["words"] = words
         cursor[pn] = end
         break
+
+
+def _locate_math(blocks: list[dict], layout: dict, stream) -> None:
+    """行间公式没有英文可对：原页文字串里，前一段的结尾和下一段的开头之间那些字就是公式（含编号）。
+    连续好几个公式夹在同两段之间时，按公式编号「(n)」所在的行切开；没有编号就按行平均分。"""
+    i = 0
+    while i < len(blocks):
+        if blocks[i].get("type") != "math" or blocks[i].get("id") in layout:
+            i += 1
+            continue
+        j = i
+        while j < len(blocks) and blocks[j].get("type") == "math" and blocks[j].get("id") not in layout:
+            j += 1
+        group, page = blocks[i:j], blocks[i].get("page")
+        prev = next((layout[b["id"]] for b in reversed(blocks[:i]) if b.get("id") in layout and "_rng" in layout[b["id"]]), None)
+        nxt = next((layout[b["id"]] for b in blocks[j:] if b.get("id") in layout and "_rng" in layout[b["id"]]), None)
+        i = j
+        pn = (prev or {}).get("page") or (nxt or {}).get("page")
+        if not pn or (prev and prev["page"] != pn) or not (prev or nxt) or (page and abs(page - pn) > 1):
+            continue
+        st = stream(pn)
+        if not st:
+            continue
+        text, idx, chars = st
+        r0 = prev["_rng"][1] + 1 if prev else 0
+        r1 = nxt["_rng"][0] - 1 if nxt and nxt["page"] == pn else len(idx) - 1
+        if r1 < r0 or r1 - r0 > 600:
+            continue  # 中间夹太多字：前后段大概对错了，交给 _fill_gaps 估
+        rows = [r for r in _line_boxes(chars, idx, r0, r1) if 0.05 < r[1] and r[3] < 0.94]  # 去掉页眉页尾
+        if not rows:
+            continue
+        rows.sort(key=lambda r: r[1])
+        merged = []  # 公式里的符号（=、+、括号）不在文字串里，同一行会断成好几段：纵向重叠的并成一行
+        for r in rows:
+            if merged and r[1] < merged[-1][3] - 0.3 * (r[3] - r[1]):
+                merged[-1] = _bounds([merged[-1], r])
+            else:
+                merged.append(list(r))
+        rows = merged
+        # 每个公式分到哪几行：有编号就以编号那一行为界
+        cuts = []
+        for b in group[:-1]:
+            tag = str(b.get("tag") or "").strip()
+            raw = "".join(str(c[0]) for c in chars[idx[r0]:idx[r1] + 1]).replace(" ", "")
+            pos = raw.find("(" + tag + ")") if tag else -1  # 公式编号「(n)」，不是公式里的下标数字
+            if pos >= 0:
+                live = [c for c in chars[idx[r0]:idx[r1] + 1] if str(c[0]).strip()]
+                y = live[min(pos, len(live) - 1)][4] if live else rows[0][3]
+                cuts.append(next((k + 1 for k, r in enumerate(rows) if r[1] <= y <= r[3] + 0.002), None))
+            else:
+                cuts.append(None)
+        n = len(group)
+        start = 0
+        for k, b in enumerate(group):
+            stop = cuts[k] if k < n - 1 and cuts[k] else (len(rows) if k == n - 1 else start + max(1, round((len(rows) - start) / (n - k))))
+            part = rows[start:max(stop, start + 1)]
+            start = max(stop, start + 1)
+            if part:
+                box = _bounds(part)
+                layout[b["id"]] = {"page": pn, "box": [round(box[0] - 0.004, 4), round(box[1] - 0.004, 4), round(box[2] + 0.004, 4), round(box[3] + 0.004, 4)], "src": "math"}
 
 
 def refresh_layout(root: Path) -> None:

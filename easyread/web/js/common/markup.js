@@ -53,6 +53,17 @@
       return "\\mathrm{" + inner.replace(/ /g, "\\ ") + (stack ? sup : "") + "}" + (sup && !stack ? sup : "");
     });
   };
+  /* KaTeX 不认得的 LaTeX 写法（模型常照论文原始码抄）：拿掉 \label、\nonumber，equation／align 环境改成 aligned，
+     外面多包的 $、\[ \] 去掉；\text 里的中文全形括号保留。只在第一次渲染失败时才用。 */
+  PR.cleanTex = function (tex) {
+    let t = String(tex).trim();
+    t = t.replace(/^\$\$?|\$\$?$/g, "").replace(/^\\\[|\\\]$/g, "").replace(/^\\\(|\\\)$/g, "");
+    t = t.replace(/\\label\{[^{}]*\}|\\nonumber|\\notag/g, "");
+    t = t.replace(/\\begin\{(equation|align|eqnarray|gather|multline)\*?\}/g, "\\begin{aligned}").replace(/\\end\{(equation|align|eqnarray|gather|multline)\*?\}/g, "\\end{aligned}");
+    t = t.replace(/\\(?:bm|mathbold)\{/g, "\\boldsymbol{").replace(/\\textsuperscript\{([^{}]*)\}/g, "^{\\text{$1}}").replace(/\\textsubscript\{([^{}]*)\}/g, "_{\\text{$1}}");
+    t = t.replace(/[−–]/g, "-").replace(/×/g, "\\times ").replace(/≤/g, "\\le ").replace(/≥/g, "\\ge ");
+    return t;
+  };
   PR.tex = function (tex, display) {
     const key = (display ? "D" : "I") + tex;
     if (mathCache.has(key)) return mathCache.get(key);
@@ -63,7 +74,7 @@
     } catch (e) {
       // 模型常把化学式、单位写进 \text{}（如 0.5\text{ M H_2SO_4}、\text{A mg_{Pt}}^{-1}），
       // \text 里不能有下标上标，整串就会变成红字原始码。改成 \mathrm 再试一次（空格保留）。
-      const fixed = PR.fixTex(tex);
+      const fixed = PR.cleanTex(PR.fixTex(tex));
       try {
         html = katex.renderToString(fixed, Object.assign({ throwOnError: true }, opts));
       } catch (e2) {

@@ -164,3 +164,12 @@ test("blank lines between numbered steps do not reset each displayed number to o
   assert.ok(html.includes('<ol start="2"><li>输入 <math>x</math>。</li></ol>'));
   assert.ok(html.includes('<ol start="3"><li>读取结果。</li></ol>'));
 });
+
+test("LaTeX copied from paper sources (equation, align, label, $$) still renders", () => {
+  const PR = markup(true);
+  for (const tex of [String.raw`\begin{equation} y_{it} = \beta x_{it} \label{eq1} \end{equation}`, "$$a+b$$",
+    String.raw`\begin{align} a &= b \nonumber\\ c &= d \end{align}`]) {
+    const html = PR.tex(tex, true);
+    assert.ok(html.includes("katex") && !html.includes("katex-error") && !html.includes("<code"), tex);
+  }
+});
