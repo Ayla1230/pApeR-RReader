@@ -85,7 +85,22 @@ def _text(paper: dict) -> str:
     return text[:MAX_CHARS]
 
 
-def prompt(paper: dict, target: str) -> str:
+_FRAME_RE = re.compile(r"framework|conceptual model|research model|theoretical model|hypothes[ie]s model|proposed model|path model|研究架構|研究框架|概念模型|理論模型|研究模型", re.I)  # i18n-ok: 比对图题
+
+
+def framework_figures(paper: dict, root) -> list:
+    """原文里的研究架构图（图题提到 framework、conceptual model 等）：最多两张，给模型看着画。"""
+    out = []
+    for b in paper.get("blocks", []):
+        cap = " ".join(str(b.get(k) or "") for k in ("caption_en", "caption_zh"))
+        if b.get("type") == "figure" and b.get("src") and _FRAME_RE.search(cap):
+            path = root / b["src"]
+            if path.is_file():
+                out.append(path)
+    return out[:2]
+
+
+def prompt(paper: dict, target: str, figures: int = 0) -> str:
     name = langs.prompt_name(target)
     meta = paper.get("meta") or {}
     return (  # i18n-ok: 给模型的提示词
@@ -113,7 +128,9 @@ def prompt(paper: dict, target: str) -> str:
         "links：作者假設或模型裡的每一條箭頭。效果箭頭寫 {\"from\": 變數 en, \"to\": 變數 en, \"kind\": \"effect\", \"hyp\": \"H1\"}；"  # i18n-ok
         "調節寫 {\"from\": 調節變數 en, \"kind\": \"moderate\", \"on\": {\"from\": 被調節路徑的起點 en, \"to\": 終點 en}, \"hyp\": \"H3\"}；"  # i18n-ok
         "被調節的調節（W 調節 Z 的調節作用）寫 {\"from\": W 的 en, \"kind\": \"moderate\", \"on_mod\": Z 的 en}。控制變數不用畫箭頭。from、to 一律用 variables 裡的 en 全名。\n"  # i18n-ok
-        "只輸出一個 JSON 物件，不要任何別的文字：\n"  # i18n-ok
+        "每一條效果箭頭和調節箭頭都要填 hyp：作者給了假設編號就照原文寫（例如 H1、H1a、H2.1），不要只填在其中一條；真的沒有對應假設才留空。\n"  # i18n-ok
+        + ("附上的圖片是論文原本的研究架構圖：變數、箭頭方向、哪條線被調節、假設編號都以這張圖為準，圖上每一條箭頭都要列進 links。\n" if figures else "")  # i18n-ok
+        + "只輸出一個 JSON 物件，不要任何別的文字：\n"  # i18n-ok
         '{"variables": [{"role": "iv", "en": "Perceived behavioral control", "zh": "知覺行為控制", "abbr": "PBC", "terms": ["behavioral control"]}, '  # i18n-ok
         '{"role": "dv", "en": "Adoption intention", "zh": "採用意願", "abbr": "", "terms": ["intention to adopt", "採用意圖"]}, '  # i18n-ok
         '{"role": "mod", "en": "Farm size", "zh": "農場規模", "abbr": "", "terms": [], "hyp": "H4", "path": "iv-dv"}], '  # i18n-ok
@@ -183,7 +200,8 @@ def extract(ws, cfg: dict, cancel=None, meter=None) -> dict:
             raise ValueError(tr("这篇还没有内容"))
         target = langs.of_paper(paper.get("meta"))
         ecfg = engines.for_translation(copy.deepcopy(cfg))
-        text = engines.run(ecfg, prompt(paper, target), ws.root, None, cancel, meter, json_mode=True)
+        figs = framework_figures(paper, ws.root)
+        text = engines.run(ecfg, prompt(paper, target, len(figs)), ws.root, figs or None, cancel, meter, json_mode=True)
         raw = engines.parse_json(text)
         items = normalize(raw)
         links = normalize_links(raw, items)
