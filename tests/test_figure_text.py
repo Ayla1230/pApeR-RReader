@@ -72,3 +72,16 @@ class ExtractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FigureContextTest(unittest.TestCase):
+    def test_context_has_title_paragraph_and_terms(self):
+        from easyread import figure_text
+        paper = {"meta": {"title_en": "Green Talk"}, "variables": {"items": [{"en": "Return on assets", "zh": "資產報酬率"}]},
+                 "blocks": [{"type": "para", "en": "As Figure 3 shows, ROA rises.", "zh": "如圖 3 所示"}, {"type": "para", "en": "Figure 30 is other."}]}
+        ctx = figure_text.context(paper, {"caption_en": "Figure 3. Trends", "caption_zh": "圖 3：趨勢"})
+        self.assertIn("Green Talk", ctx)
+        self.assertIn("As Figure 3 shows", ctx)
+        self.assertNotIn("Figure 30", ctx)
+        self.assertIn("資產報酬率", ctx)
+        self.assertIn("Green Talk", figure_text.prompt({"caption_en": "Figure 3"}, "zh-TW", "", ctx))

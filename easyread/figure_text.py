@@ -105,11 +105,36 @@ def joined(labels: list[dict], side: str) -> str:
     return sep.join(x[side] for x in labels if x.get(side))
 
 
-def prompt(block: dict, target: str, image_hint: str = "") -> str:
+def context(paper: dict, block: dict) -> str:
+    """给模型的背景：论文题目、这张图的中文题注、正文里讲到这张图的段落（中英）、研究变数的中文译名。
+    多张小图的图常常只有缩写和短词，没有上下文就容易译得生硬、意思不通。"""
+    meta = paper.get("meta") or {}
+    out = []
+    if meta.get("title_en") or meta.get("title_zh"):
+        out.append("論文題目：" + (meta.get("title_en") or "") + ("（" + meta["title_zh"] + "）" if meta.get("title_zh") else ""))  # i18n-ok
+    if block.get("caption_zh"):
+        out.append("這張圖的中文題注：" + block["caption_zh"])  # i18n-ok
+    m = re.search(r"(?:Fig(?:ure)?\.?|Figure)\s*(\d+)", block.get("caption_en") or "", re.I)
+    if m:
+        ref = re.compile(r"\bFig(?:ure|s)?\.?\s*" + m.group(1) + r"(?!\d)", re.I)
+        paras = [b for b in paper.get("blocks", []) if b.get("type") == "para" and ref.search(b.get("en") or "")][:2]
+        for b in paras:
+            out.append("正文提到這張圖：" + (b.get("en") or "")[:700] + ("\n譯文：" + (b.get("zh") or "")[:400] if b.get("zh") else ""))  # i18n-ok
+    terms = [f"{v.get('en')} = {v.get('zh')}" for v in ((paper.get("variables") or {}).get("items") or []) if v.get("en") and v.get("zh")]
+    if terms:
+        out.append("這篇論文的變數譯名（圖裡出現時照用）：" + "；".join(terms[:30]))  # i18n-ok
+    return "\n".join(out)
+
+
+def prompt(block: dict, target: str, image_hint: str = "", ctx: str = "") -> str:
     name = langs.prompt_name(target)
     caption = block.get("caption_en") or block.get("caption_zh") or ""
     return (  # i18n-ok: 给模型的提示词
         f"下面是一篇學術論文裡的一張圖（題注：{caption}）。請只看圖片本身，把圖裡看得到的文字整理出來，並譯成{name}。\n"  # i18n-ok
+        + (ctx + "\n" if ctx else "") +
+        "翻譯要讓讀者看得懂：用論文上下文判斷每個詞在這裡的意思，譯成通順的學術用語，不要逐字硬翻；"  # i18n-ok
+        "縮寫第一次出現時寫成「中文（縮寫）」，例如「資產報酬率（ROA）」；同一個詞在每張小圖都用同一個譯名；"  # i18n-ok
+        "看不清楚或不確定意思的字保留英文原文，不要猜一個中文。\n"  # i18n-ok
         "要列出：圖的標題（title）、X 軸名稱（x，含單位）、Y 軸名稱（y，含單位）、圖例裡的每一項（legend）、"  # i18n-ok
         "流程框、節點或其他看得懂的標籤（label）。刻度上的數字、年份、單純的符號不用列。"  # i18n-ok
         "這張圖如果由多張小圖組成（圖上印著 (a)、(b)… 或 A、B…），每一項都要標上 panel（只寫圖上印的編號，例如 a、g），"  # i18n-ok
@@ -163,7 +188,7 @@ def extract(ws, block_id: str, cfg: dict, cancel=None, meter=None) -> list[dict]
         mode = engines.image_mode(ecfg)
         hint = f"圖片檔：{image}（請用讀圖工具打開）" if mode == "claude" else ""  # i18n-ok
         target = langs.of_paper(paper.get("meta"))
-        text = engines.run(ecfg, prompt(block, target, hint), ws.root, [image] if mode == "attached" else None,
+        text = engines.run(ecfg, prompt(block, target, hint, context(paper, block)), ws.root, [image] if mode == "attached" else None,
                            cancel, meter, json_mode=True)
         data = engines.parse_json(text)
         labels = normalize_labels((data or {}).get("labels") if isinstance(data, dict) else data)
