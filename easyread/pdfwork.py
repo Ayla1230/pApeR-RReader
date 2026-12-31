@@ -117,7 +117,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 
 _MATH = re.compile(r"\$[^$]*\$")
 _ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "13"  # 双栏论文的通栏表格撑满整页宽（v2.0.2）； 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
+LOCATE_VERSION = "14"  # 段落开头太短时不用它找、对到的范围太长时换下一个开头（v2.0.4）； 双栏论文的通栏表格撑满整页宽（v2.0.2）； 表格题注在上面时往下找表格（v2.0.2）； 扫描版的页：图的线条从墨里找、不再把整页图片当成图（v1.6.10）； 模型给框的图也改用 PDF 图形边界（v1.6.7）； 从上一页接过来的段落也找得到；每句（snts）、每个英文词（words）记下原页上的框；旧论文打开时重算。
 
 
 def _norm(s: str) -> str:
@@ -347,6 +347,8 @@ def _find_start_skip(text: str, plain: str, heads: list[str], since: int = 0) ->
     for h in heads:
         if not h:
             continue
+        if len(h) < 16 and len(plain) >= 48:
+            continue  # 开头被公式切得太短（例如 “Here, $y_{it}$ is …” 只剩 here）：几个字到处都撞得到（where、表格里的字），改用下面较长的片段找
         a = text.find(h, since)
         if a < 0:
             a = text.find(h)
@@ -354,7 +356,7 @@ def _find_start_skip(text: str, plain: str, heads: list[str], since: int = 0) ->
             return a, 0
     if len(plain) < 48:
         return -1, 0
-    for o in range(6, min(len(plain) - 28, 480), 6):
+    for o in range(0, min(len(plain) - 28, 480), 6):
         probe = plain[o:o + 28]
         a = text.find(probe, since)
         if a < 0:
@@ -366,6 +368,27 @@ def _find_start_skip(text: str, plain: str, heads: list[str], since: int = 0) ->
             k += 1
         return a - k, o - k
     return -1, 0
+
+
+def _span(text: str, idx, plain: str, heads: list[str], tail: str, a: int, skipped: int) -> tuple[int, int, int]:
+    """从开头 a 找段落结尾。对到的范围比段落本身长太多（开头撞到别处的同样字词，例如表格里的字，
+    一路框到真正的结尾），就当这个开头是错的，往后找下一个开头再试；都不对回传 (-1, -1, -1)。"""
+    for _ in range(6):
+        # 段落结尾：同样的结尾字串可能出现好几次（学术文章常重复同一句型），取最接近“开头 + 段落长度”的那一个
+        expect = a + len(plain) - skipped - 1
+        b, hit = -1, (text.find(tail, a) if tail else -1)
+        while hit >= 0:
+            if b < 0 or abs(hit + len(tail) - 1 - expect) < abs(b + len(tail) - 1 - expect):
+                b = hit
+            hit = text.find(tail, hit + 1)
+        end = b + len(tail) - 1 if b >= 0 else min(a + len(plain) - skipped, len(idx) - 1)
+        if b < 0 or end - a <= (len(plain) - skipped) * 1.6 + 80:
+            return a, b, end
+        a2, skipped2 = _find_start_skip(text, plain, heads, a + 1)
+        if a2 <= a:
+            break
+        a, skipped = a2, skipped2
+    return -1, -1, -1
 
 
 def block_english(block: dict) -> str:
@@ -464,14 +487,9 @@ def _locate_text(block: dict, layout: dict, cursor: dict, stream, page_text, tot
         a, skipped = _find_start_skip(text, plain, heads, cursor.get(pn, 0) if pn == page else 0)
         if a < 0:
             continue
-        # 段落结尾：同样的结尾字串可能出现好几次（学术文章常重复同一句型），取最接近“开头 + 段落长度”的那一个
-        expect = a + len(plain) - skipped - 1
-        b, hit = -1, (text.find(tail, a) if tail else -1)
-        while hit >= 0:
-            if b < 0 or abs(hit + len(tail) - 1 - expect) < abs(b + len(tail) - 1 - expect):
-                b = hit
-            hit = text.find(tail, hit + 1)
-        end = b + len(tail) - 1 if b >= 0 else min(a + len(plain) - skipped, len(idx) - 1)
+        a, b, end = _span(text, idx, plain, heads, tail, a, skipped)
+        if a < 0:
+            continue
         boxes = _boxes(chars, idx, a, end)
         layout[bid] = {"page": pn, "box": _bounds(boxes), "src": "text" if b >= 0 else "head"}
         if len(boxes) > 1:
