@@ -89,8 +89,10 @@
     if (l) lang = l;
     let links = extra && Array.isArray(extra.links) ? extra.links : [];
     if (!links.some((x) => x.kind === "effect")) links = guessLinks(items);
-    const effects = links.filter((x) => x.kind === "effect" && items[x.from] && items[x.to]);
-    const mods = links.filter((x) => x.kind === "moderate" && items[x.from]);
+    // 箭头没写假设编号时，用变数自己记的编号（依变数的 H1a、H1b 优先，再来是自变数的 H1）
+    const effects = links.filter((x) => x.kind === "effect" && items[x.from] && items[x.to])
+      .map((x) => (x.hyp ? x : { ...x, hyp: (items[x.to].role === "dv" && items[x.to].hyp) || (items[x.from].role === "iv" && items[x.from].hyp) || "" }));
+    const mods = links.filter((x) => x.kind === "moderate" && items[x.from]).map((x) => (x.hyp ? x : { ...x, hyp: items[x.from].hyp || "" }));
     const modIdx = new Set(mods.map((x) => x.from));
     const ctrls = items.filter((v) => v.role === "ctrl");
     const nodes = new Set();
@@ -117,6 +119,19 @@
     const skipped = new Set();
     effects.forEach((x) => { for (let c = level.get(x.from) + 1; c < level.get(x.to); c++) skipped.add(c); });
 
+    // 同一个自变数指向同一栏好几个依变数（而且它们没有别的来源）：框成一组，只画一条箭头指向这组，
+    // 调节变数也指向这一条，就不会好几条线交叉
+    const bySrc = new Map();
+    effects.forEach((e) => {
+      if (items[e.to].role !== "dv" || effects.some((x) => x.to === e.to && x.from !== e.from)) return;
+      const k = e.from + "@" + level.get(e.to);
+      if (!bySrc.has(k)) bySrc.set(k, []);
+      bySrc.get(k).push(e);
+    });
+    const groups = [...bySrc.values()].filter((list) => list.length >= 2);
+    const groupOf = new Map();
+    groups.forEach((list, gi) => list.forEach((e) => groupOf.set(e.from + ">" + e.to, gi)));
+    const keyOf = (on) => { const k = on[0] + ">" + on[1]; return groupOf.has(k) ? "g" + groupOf.get(k) : k; };
     const B = new Map();
     nodes.forEach((n) => B.set(n, makeBox(items[n])));
     // 每一栏的宽度取最宽的框；栏和栏之间留 96 给箭头和标签
@@ -148,12 +163,28 @@
       list.forEach((n) => { const b = B.get(n); b.y = yy; yy += b.h + 28; });
     });
     y += mainH;
-    const botRowY = y + 52;
+    const botRowY = y + (groups.length ? 66 : 52);  // 依变数框成一组时，组框比框多出一圈
 
     const lines = [], tags = [];
     const paths = new Map();
     const into = new Map();
+    let groupSvg = "";
+    groups.forEach((list) => {
+      const bs = list.map((e) => B.get(e.to)), a = B.get(list[0].from);
+      const gx0 = Math.min(...bs.map((b) => b.x)) - 14, gy0 = Math.min(...bs.map((b) => b.y)) - 14;
+      const gx1 = Math.max(...bs.map((b) => b.x + b.w)) + 14, gy1 = Math.max(...bs.map((b) => b.y + b.h)) + 14;
+      groupSvg += '<rect x="' + gx0.toFixed(1) + '" y="' + gy0.toFixed(1) + '" width="' + (gx1 - gx0).toFixed(1) + '" height="' + (gy1 - gy0).toFixed(1) +
+        '" rx="14" fill="#f6f7f9" stroke="#c5cad1" stroke-width="1.1" stroke-dasharray="4 4"/>';
+      const x1 = a.x + a.w, y1 = cy(a), x2 = gx0, y2 = Math.max(gy0 + 12, Math.min(gy1 - 12, y1));
+      lines.push(line(x1, y1, x2, y2));
+      list.forEach((e) => paths.set(e.from + ">" + e.to, [x1, y1, x2, y2]));
+      const hyps = [...new Set(list.map((e) => e.hyp).filter(Boolean))];
+      const moderated = mods.some((m) => m.on && groupOf.get(m.on[0] + ">" + m.on[1]) === groupOf.get(list[0].from + ">" + list[0].to));
+      if (hyps.length === 1) { const t = moderated ? 0.24 : 0.5; tags.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, hyps[0]]); }
+      else list.forEach((e, i) => { if (e.hyp) tags.push([bs[i].x + 12 + textWidth(e.hyp, 11.5) / 2, bs[i].y, e.hyp]); });  // 各自的编号标在框的左上角
+    });
     for (const e of effects) {
+      if (groupOf.has(e.from + ">" + e.to)) continue;
       const a = B.get(e.from), b = B.get(e.to);
       let x1, y1, x2, y2;
       if (b.x >= a.x + a.w - 1) {
@@ -175,8 +206,8 @@
     const pointOn = (m) => {
       const p = paths.get(m.on[0] + ">" + m.on[1]);
       if (!p) return null;
-      const same = mods.filter((z) => z.on && z.on[0] === m.on[0] && z.on[1] === m.on[1]);
-      const k = seenOn.get(m.on.join(">")) || 0; seenOn.set(m.on.join(">"), k + 1);
+      const same = mods.filter((z) => z.on && keyOf(z.on) === keyOf(m.on));
+      const k = seenOn.get(keyOf(m.on)) || 0; seenOn.set(keyOf(m.on), k + 1);
       const t = 0.5 + (k - (same.length - 1) / 2) * 0.2;
       return [p[0] + (p[2] - p[0]) * t, p[1] + (p[3] - p[1]) * t];
     };
@@ -242,7 +273,7 @@
     return '<svg xmlns="' + NS + '" viewBox="0 0 ' + Math.ceil(GW) + " " + Math.ceil(height) + '" width="' + Math.ceil(GW) + '" height="' + Math.ceil(height) +
       '" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, Segoe UI, Helvetica, Arial, sans-serif">' +
       '<defs><marker id="fw-arrow" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.8L10 5L0 9.2L2.6 5z" fill="' + LINE + '"/></marker></defs>' +
-      '<rect width="100%" height="100%" fill="#fff"/>' + head + lines.join("") + boxes + tags.map((t) => tag(...t)).join("") + ctrlSvg + "</svg>";
+      '<rect width="100%" height="100%" fill="#fff"/>' + head + groupSvg + lines.join("") + boxes + tags.map((t) => tag(...t)).join("") + ctrlSvg + "</svg>";
   }
 
   /* ---------- 研究脉络面板里的区块 ---------- */
