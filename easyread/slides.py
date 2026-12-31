@@ -1,7 +1,7 @@
 """论文简报：请模型把整篇论文整理成报告用的投影片大纲（JSON），再排成 PowerPoint（.pptx）。
 
-版式照 Ayla 课堂报告用的那套：浅灰底、左侧淡蓝直条写章节编号与页码、金褐色小标、衬线粗体标题、
-淡蓝／米色圆角卡片、底部写资料出处页码；每页附讲稿（备忘稿）。原文的图（截图）和表（重排成表格）照放。
+版式参考同学（鄭芳旻）的课堂报告：白底、顶端一条石板蓝细条、小型大写的章节小标、Times 粗体标题（中文微软正黑体），
+白底细框或淡青绿底、左边一道深青色线的卡片，编号条列一行白一行淡青绿；底部细线，左边写出处、右边页码。全部浅色，不用深色底。每页附讲稿（备忘稿）。原文的图（截图）和表（重排成表格）照放。
 """
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ _busy: set[str] = set()
 MAX_CHARS = 60000
 
 # 配色（照报告简报的 deck.css）
-BG, SIDE, GOLD, INK, BLUE, MUTED, CARD, WARM, PLAIN, RULE, FOOT, GOLDL, CREAM = (
-    "F6F7F5", "DCE5EC", "96662C", "1F2D38", "5E7C93", "4A5A67", "EBF0F3", "F1E8D8", "FDFDFB", "D6DEE4", "7A8893", "C99A55", "FBF3E4")
-SANS, SERIF = "Microsoft JhengHei", "Georgia"  # i18n-ok: 字体名称
+BG, BAR, ACC, INK, MUTED, TINT, CARD, RULE, FOOT, LINE = (
+    "F7F7F4", "3F5B6E", "3E6670", "22313C", "6B7780", "E3EBE9", "FFFFFF", "D5DDE2", "8A949B", "CFD8DC")
+SANS, SERIF = "Microsoft JhengHei", "Times New Roman"  # i18n-ok: 字体名称（中文微软正黑体、英文 Times）
 
 
 def _clean(s) -> str:
@@ -68,6 +68,7 @@ def prompt(paper: dict, target: str, text: str, has_framework: bool) -> str:
         "- outline：大綱，cards 每個部分一張（head 部分名稱，text 一句說明）\n"  # i18n-ok
         "- cards：2–6 張重點卡片（head、text；最重要的一張 warm: true）\n"  # i18n-ok
         "- flow：研究流程或因果鏈，steps 3–6 步（head、text），會畫成由左到右的箭頭\n"  # i18n-ok
+        "- list：編號條列 3–7 項（items：head 短標、text 一句說明），適合文獻、樣本、變數衡量、研究限制\n"  # i18n-ok
         "- key：一句核心主張 statement，再加 2–4 張 cards 補充\n"  # i18n-ok
         "- figure：放原文的圖，figure 填 [FIGURE id=…] 的 id，cards 2–3 張解讀\n"  # i18n-ok
         "- table：放原文的表，table 填 [TABLE id=…] 的 id，callout 一句話點出該看哪個數字\n"  # i18n-ok
@@ -77,7 +78,7 @@ def prompt(paper: dict, target: str, text: str, has_framework: bool) -> str:
         "原文的每張重要圖表都要放（figure／table），研究架構與假設一定要有一頁。\n"  # i18n-ok
         "每張投影片的欄位：kind、section、eyebrow（「第一部分｜English keyword」這種小標）、title（標題，20 字內）、sub（副標，一句話，可省略）、"  # i18n-ok
         "cards、steps、bullets、statement、figure、table、callout、foot、speaker。\n"  # i18n-ok
-        '只輸出一個 JSON 物件，不要任何別的文字：{"sections": ["背景與研究問題", "…"], "slides": [{"kind": "cover", "section": 0, "title": "…", "sub": "…", "authors": "…", "speaker": "…"}, '  # i18n-ok
+        '只輸出一個 JSON 物件，不要任何別的文字（cite 是每頁底部的出處，寫「作者 (年份). 題目. 期刊.」）：{"cite": "…", "sections": ["背景與研究問題", "…"], "slides": [{"kind": "cover", "section": 0, "title": "…", "sub": "…", "authors": "…", "speaker": "…"}, '  # i18n-ok
         '{"kind": "cards", "section": 1, "eyebrow": "第一部分｜Background", "title": "…", "sub": "…", "cards": [{"head": "…", "text": "…"}, {"head": "…", "text": "…", "warm": true}], "foot": "資料：…", "speaker": "…"}]}\n\n'  # i18n-ok
         "===== 論文原文 =====\n" + text  # i18n-ok
     )
@@ -142,8 +143,7 @@ def _text(slide, x, y, w, h, runs, size=15, color=INK, bold=False, serif=False, 
             f.size = Pt(style.get("size", size))
             f.bold = style.get("bold", bold)
             f.color.rgb = _rgb(style.get("color", color))
-            face = SERIF if style.get("serif", serif) else SANS
-            f.name = face
+            f.name = SERIF  # 英文一律 Times New Roman，中文用微软正黑体（下面的 ea）
             rpr = r._r.get_or_add_rPr()
             for tag in ("a:ea", "a:cs"):
                 el = rpr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}" + tag.split(":")[1])
@@ -187,33 +187,36 @@ class Deck:
         self.blank = self.prs.slide_layouts[6]
         self.blocks = {b.get("id"): b for b in paper.get("blocks", [])}
         self.n = 0
+        self.cite = _clean(spec.get("cite"))  # 每页底部的出处（AI 给的「作者 (年份). 题目.」）
 
     def _base(self, s: dict, cover=False):
         slide = self.prs.slides.add_slide(self.blank)
         self.n += 1
-        _box(slide, 0, 0, px(1920), px(1080), BG)
+        _box(slide, 0, 0, px(1920), px(1080), BG if not cover else "FFFFFF")
+        _box(slide, 0, 0, px(1920), px(14), BAR)  # 顶端细条
         if not cover:
-            _box(slide, 0, 0, px(96), px(1080), SIDE)
-            _text(slide, 0, px(84), px(96), px(60), f"{int(s.get('section') or 0):02d}", size=20, color=GOLD, bold=True, serif=True, align="c")
-            _text(slide, 0, px(990), px(96), px(40), str(self.n), size=12, color=BLUE, align="c")
+            _box(slide, px(120), px(1006), px(1680), px(2), LINE)
+            _text(slide, px(1660), px(1022), px(140), px(36), str(self.n), size=12, color=FOOT, align="r")
         if s.get("speaker"):
             slide.notes_slide.notes_text_frame.text = _clean(s["speaker"])
         return slide
 
     def _head(self, slide, s) -> int:
         """小标、标题、副标；回传内容区的起点 y（px）。"""
-        y = 88
-        if s.get("eyebrow"):
-            _text(slide, px(200), px(y), px(1590), px(40), _clean(s["eyebrow"]), size=13, color=GOLD, bold=True)
-            y += 46
-        _text(slide, px(200), px(y), px(1590), px(80), _clean(s.get("title")), size=28, color=INK, bold=True, serif=True)
-        y += 82
+        y = 70
+        eb = _clean(s.get("eyebrow"))
+        if eb:
+            _text(slide, px(120), px(y), px(1680), px(40), eb.upper() if eb.isascii() else eb, size=12, color=BAR, bold=True)
+            y += 50
+        _text(slide, px(120), px(y), px(1680), px(80), _clean(s.get("title")), size=28, color=INK, bold=True)
+        y += 80
         if s.get("sub"):
-            _text(slide, px(200), px(y), px(1590), px(50), _clean(s["sub"]), size=16, color=BLUE)
-            y += 56
-        if s.get("foot"):
-            _text(slide, px(200), px(1000), px(1592), px(40), _clean(s["foot"]), size=12, color=FOOT)
-        return y + 24
+            _text(slide, px(120), px(y), px(1680), px(50), _clean(s["sub"]), size=15, color=MUTED)
+            y += 54
+        foot = _clean(s.get("foot")) or self.cite
+        if foot:
+            _text(slide, px(120), px(1022), px(1500), px(36), foot, size=10, color=FOOT)
+        return y + 30
 
     def _cards(self, slide, cards, x, y, w, h, cols=None, numbered=False):
         cards = [c for c in cards if isinstance(c, dict)][:6]
@@ -236,14 +239,16 @@ class Deck:
             ch = need
         for i, c in enumerate(cards):
             cx, cy = x + (i % cols) * (cw + gap), y + (i // cols) * (ch + gap)
-            _box(slide, px(cx), px(cy), px(cw), px(ch), WARM if c.get("warm") else CARD, radius=0.06)
+            # 卡片：左边一道深青色线；重点卡片淡青绿底，其他白底细框
+            _box(slide, px(cx), px(cy), px(cw), px(ch), TINT if c.get("warm") else CARD, line=None if c.get("warm") else RULE)
+            _box(slide, px(cx), px(cy), px(8), px(ch), ACC)
             runs = []
             if numbered:
-                runs.append((f"{i + 1:02d}\n", {"size": 24, "bold": True, "color": GOLD, "serif": True}))
-            runs.append((heads[i] + ("\n" if bodies[i] else ""), {"size": 17, "bold": True, "color": "2C4356"}))
+                runs.append((f"{i + 1:02d}\n", {"size": 22, "bold": True, "color": ACC}))
+            runs.append((heads[i] + ("\n" if bodies[i] else ""), {"size": 18, "bold": True, "color": ACC}))
             if bodies[i]:
                 runs.append((bodies[i], {"size": body, "color": INK}))
-            _text(slide, px(cx + 36), px(cy + 24), px(cw - 72), px(ch - 48), runs, anchor="m", spacing=1.3)
+            _text(slide, px(cx + 44), px(cy + 24), px(cw - 80), px(ch - 48), runs, anchor="m", spacing=1.3)
 
     def _image(self, slide, src: bytes, x, y, w, h):
         from PIL import Image
@@ -255,54 +260,73 @@ class Deck:
         buf = io.BytesIO()
         im.convert("RGB").save(buf, "PNG")
         buf.seek(0)
-        _box(slide, px(x), px(y), px(w), px(h), PLAIN, line=RULE, radius=0.03)
+        _box(slide, px(x), px(y), px(w), px(h), CARD, line=RULE)
         slide.shapes.add_picture(buf, Emu(px(x + (w - dw) / 2)), Emu(px(y + (h - dh) / 2)), Emu(px(dw)), Emu(px(dh)))
 
     # ---- 各种投影片 ----
+    def _art(self, slide, x0):
+        """封面右边的浅色抽象图：几块高低不同的淡青灰色块和一道弯路（不用深色底）。"""
+        from pptx.enum.shapes import MSO_SHAPE
+        from pptx.util import Emu
+        _box(slide, px(x0), px(14), px(1920 - x0), px(1066), "EEF2F1")
+        for x, top, w, color in ((x0 + 60, 260, 170, "DCE5E4"), (x0 + 250, 120, 220, "C9D7D8"), (x0 + 480, 330, 200, "B7C9CC")):
+            _box(slide, px(x), px(top), px(w), px(1080 - top), color)
+        o = slide.shapes.add_shape(MSO_SHAPE.ARC, Emu(px(x0 - 140)), Emu(px(560)), Emu(px(900)), Emu(px(900)))
+        o.line.color.rgb = _rgb("FFFFFF"); o.line.width = Emu(px(26)); _plain(o)
+        _box(slide, px(x0), px(14), px(6), px(1066), "FFFFFF")
+
     def cover(self, s):
         slide = self._base(s, cover=True)
         meta = self.paper.get("meta") or {}
-        # 右边的抽象图：圆、三道拱、金线（浅色，不用深色底）
-        from pptx.enum.shapes import MSO_SHAPE
-        from pptx.util import Emu
-        def oval(x, y, w, h, color):
-            o = slide.shapes.add_shape(MSO_SHAPE.OVAL, Emu(px(x)), Emu(px(y)), Emu(px(w)), Emu(px(h)))
-            o.fill.solid(); o.fill.fore_color.rgb = _rgb(color); o.line.fill.background(); _plain(o)
-        oval(1350, 160, 560, 560, "ECF0F3")
-        for x, top, w, color in ((1380, 470, 180, SIDE), (1550, 400, 200, "C9D6E0"), (1740, 480, 170, SIDE)):
-            _box(slide, px(x), px(top), px(w), px(760 - top), color, radius=0.5)
-            _box(slide, px(x), px(top + w / 2), px(w), px(760 - top - w / 2), color)
-        _box(slide, px(1300), px(760), px(620), px(26), "9DB2C2", radius=0.3)
-        _box(slide, px(1330), px(786), px(560), px(294), "E2E9EE")
-        _box(slide, px(128), px(178), px(80), px(6), GOLDL)
+        self._art(slide, 1260)
         title = _clean(s.get("title") or meta.get("title_en"))
         # 题目、中文题目、出处、报告人放在同一个文字框里往下排，题目再长也不会叠在一起
-        _text(slide, px(128), px(210), px(1120), px(760), [
-            (title + "\n", {"size": 32 if _units(title) < 80 else 26, "bold": True, "serif": True, "color": INK}),
-            (_clean(s.get("sub") or meta.get("title_zh")) + "\n", {"size": 20, "bold": True, "serif": True, "color": GOLD}),
+        _text(slide, px(120), px(150), px(1060), px(820), [
+            (title + "\n", {"size": 34 if _units(title) < 70 else 28, "bold": True, "color": BAR}),
+            (_clean(s.get("sub") or meta.get("title_zh")) + "\n\n", {"size": 20, "bold": True, "color": ACC}),
             (_clean(s.get("authors")) + "\n\n", {"size": 14, "color": MUTED}),
-            (tr("报告人："), {"size": 17, "bold": True, "color": INK})], spacing=1.3)
+            (tr("报告人："), {"size": 16, "color": INK})], spacing=1.3)
+        _box(slide, px(120), px(120), px(90), px(4), ACC)
 
     def outline(self, s):
         slide = self._base(s)
         y = self._head(slide, s)
         cards = s.get("cards") or [{"head": t, "text": ""} for t in self.spec.get("sections") or []]
-        self._cards(slide, cards, 200, y, 1592, 960 - y, numbered=True)
+        self._cards(slide, cards, 120, y, 1680, 980 - y, numbered=True)
 
     def cards(self, s):
         slide = self._base(s)
         y = self._head(slide, s)
-        self._cards(slide, s.get("cards") or [{"head": "", "text": t} for t in s.get("bullets") or []], 200, y, 1592, 960 - y)
+        self._cards(slide, s.get("cards") or [{"head": "", "text": t} for t in s.get("bullets") or []], 120, y, 1680, 980 - y)
 
     def key(self, s):
         slide = self._base(s)
         y = self._head(slide, s)
         st = _clean(s.get("statement"))
-        if st:
-            _box(slide, px(200), px(y), px(1592), px(150), SIDE, radius=0.08)
-            _text(slide, px(240), px(y + 20), px(1512), px(110), st, size=_fit([st], px(1512), px(110), 20, 14), color=INK, bold=True, anchor="m")
-            y += 180
-        self._cards(slide, s.get("cards") or [], 200, y, 1592, 960 - y)
+        if st:  # 核心主张：淡青绿底、左边深青色线（参考稿是深色条，这里改浅色）
+            _box(slide, px(120), px(y), px(1680), px(130), TINT)
+            _box(slide, px(120), px(y), px(10), px(130), ACC)
+            _text(slide, px(170), px(y + 16), px(1590), px(98), st, size=_fit([st], px(1590), px(98), 20, 14), color=INK, bold=True, anchor="m")
+            y += 160
+        self._cards(slide, s.get("cards") or [], 120, y, 1680, 980 - y)
+
+    def list(self, s):
+        """编号条列：一行白、一行淡青绿；左边编号和小标，右边说明。"""
+        slide = self._base(s)
+        y = self._head(slide, s)
+        rows = [c for c in s.get("items") or s.get("cards") or [] if isinstance(c, dict)][:7]
+        if not rows:
+            return
+        h = min(110, (980 - y) / len(rows))
+        texts = [_clean(c.get("text")) for c in rows]
+        size = _fit(texts, px(1130), px(h - 20) * len(rows), 16, 11) if texts else 15
+        top = y + (980 - y - h * len(rows)) / 2
+        for i, c in enumerate(rows):
+            ry = top + i * h
+            _box(slide, px(120), px(ry), px(1680), px(h - 8), TINT if i % 2 else CARD)
+            _text(slide, px(150), px(ry), px(70), px(h - 8), f"{i + 1:02d}", size=16, color=ACC, bold=True, anchor="m")
+            _text(slide, px(240), px(ry), px(380), px(h - 8), _clean(c.get("head")), size=16, color=INK, bold=True, anchor="m")
+            _text(slide, px(640), px(ry), px(1130), px(h - 8), texts[i], size=size, color=INK, anchor="m")
 
     def flow(self, s):
         slide = self._base(s)
@@ -311,23 +335,24 @@ class Deck:
         if not steps:
             return
         n, arrow = len(steps), 56
-        cw = (1592 - arrow * (n - 1)) / n
+        cw = (1680 - arrow * (n - 1)) / n
         texts = [_clean(c.get("text")) for c in steps]
-        body = _fit(texts, px(cw - 48), px(min(520, 960 - y) - 170), 17, 11)
+        body = _fit(texts, px(cw - 48), px(min(520, 980 - y) - 170), 17, 11)
         lines = max(max(1, -(-_units(t) * body // max(1, (cw - 48) / 2))) for t in texts)
-        h = min(520, 960 - y, max(240, lines * body * 1.35 * 2 + 190))  # 高度跟着字
-        top = y + (960 - y - h) / 2
+        h = min(520, 980 - y, max(240, lines * body * 1.35 * 2 + 190))  # 高度跟着字
+        top = y + (980 - y - h) / 2
         from pptx.enum.shapes import MSO_SHAPE
         from pptx.util import Emu
         for i, c in enumerate(steps):
-            x = 200 + i * (cw + arrow)
-            _box(slide, px(x), px(top), px(cw), px(h), WARM if i == n - 1 else CARD, radius=0.06)
+            x = 120 + i * (cw + arrow)
+            _box(slide, px(x), px(top), px(cw), px(h), TINT if i == n - 1 else CARD, line=None if i == n - 1 else RULE)
+            _box(slide, px(x), px(top), px(cw), px(6), ACC)
             _text(slide, px(x + 24), px(top + 24), px(cw - 48), px(h - 48),
-                  [(f"{i + 1}\n", {"size": 24, "bold": True, "color": GOLD, "serif": True}), (_clean(c.get("head")) + "\n", {"size": 17, "bold": True, "color": "2C4356"}),
+                  [(f"{i + 1}\n", {"size": 22, "bold": True, "color": ACC}), (_clean(c.get("head")) + "\n", {"size": 18, "bold": True, "color": ACC}),
                    (_clean(c.get("text")), {"size": body})], anchor="m")
             if i < n - 1:
                 a = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Emu(px(x + cw + 10)), Emu(px(top + h / 2 - 16)), Emu(px(arrow - 20)), Emu(px(32)))
-                a.fill.solid(); a.fill.fore_color.rgb = _rgb("9DB2C2"); a.line.fill.background(); _plain(a)
+                a.fill.solid(); a.fill.fore_color.rgb = _rgb("9FB3BA"); a.line.fill.background(); _plain(a)
 
     def figure(self, s):
         b = self.blocks.get(s.get("figure"))
@@ -337,12 +362,12 @@ class Deck:
         slide = self._base(s)
         y = self._head(slide, s)
         cards = [c for c in s.get("cards") or [] if isinstance(c, dict)]
-        w = 1592 if not cards else 1000
-        self._image(slide, path.read_bytes(), 200, y, w, 960 - y - 50)
+        w = 1680 if not cards else 1060
+        self._image(slide, path.read_bytes(), 120, y, w, 980 - y - 50)
         cap = _clean(b.get("caption_zh") or b.get("caption_en"))
-        _text(slide, px(200), px(960 - 42), px(w), px(40), cap, size=12, color=MUTED, align="c")
+        _text(slide, px(120), px(980 - 42), px(w), px(40), cap, size=12, color=MUTED, align="c")
         if cards:
-            self._cards(slide, cards, 1228, y, 564, 960 - y, cols=1)
+            self._cards(slide, cards, 1210, y, 590, 980 - y, cols=1)
 
     def framework(self, s):
         if not self.fw:
@@ -350,10 +375,10 @@ class Deck:
         slide = self._base(s)
         y = self._head(slide, s)
         cards = [c for c in s.get("cards") or [] if isinstance(c, dict)]
-        w = 1592 if not cards else 1060
-        self._image(slide, self.fw, 200, y, w, 960 - y)
+        w = 1680 if not cards else 1110
+        self._image(slide, self.fw, 120, y, w, 980 - y)
         if cards:
-            self._cards(slide, cards, 1288, y, 504, 960 - y, cols=1)
+            self._cards(slide, cards, 1260, y, 540, 980 - y, cols=1)
 
     def table(self, s):
         b = self.blocks.get(s.get("table"))
@@ -367,7 +392,7 @@ class Deck:
         if not allr:
             return
         callout = _clean(s.get("callout"))
-        avail = 960 - y - (110 if callout else 0) - 40
+        avail = 980 - y - (110 if callout else 0) - 40
         maxr = max(4, int(avail // 40))
         more = len(allr) > maxr
         allr = allr[:maxr]
@@ -375,7 +400,7 @@ class Deck:
         from pptx.util import Emu, Pt
         rh = min(66, avail / len(allr))
         size = max(9, min(16, int(rh * 0.36)))
-        shape = slide.shapes.add_table(len(allr), cols, Emu(px(200)), Emu(px(y)), Emu(px(1592)), Emu(px(rh * len(allr))))
+        shape = slide.shapes.add_table(len(allr), cols, Emu(px(120)), Emu(px(y)), Emu(px(1680)), Emu(px(rh * len(allr))))
         t = shape.table
         tbl_pr = shape._element.graphic.graphicData.tbl.tblPr
         tbl_pr.set("bandRow", "0"); tbl_pr.set("firstRow", "0")
@@ -385,7 +410,7 @@ class Deck:
         widths = [max(_units(r[c]) if c < len(r) else 0 for r in allr) + 2 for c in range(cols)]
         total = sum(widths)
         for c in range(cols):
-            t.columns[c].width = Emu(px(1592 * widths[c] / total))
+            t.columns[c].width = Emu(px(1680 * widths[c] / total))
         for r, row in enumerate(allr):
             t.rows[r].height = Emu(px(rh))
             for c in range(cols):
@@ -394,7 +419,7 @@ class Deck:
                 cell.margin_left = cell.margin_right = Emu(px(12))
                 cell.margin_top = cell.margin_bottom = Emu(px(4))
                 cell.fill.solid()
-                cell.fill.fore_color.rgb = _rgb(SIDE if r < len(head) else (PLAIN if r % 2 else BG))
+                cell.fill.fore_color.rgb = _rgb(TINT if r < len(head) else (CARD if r % 2 else BG))
                 for p in cell.text_frame.paragraphs:
                     for run in p.runs:
                         run.font.size = Pt(size)
@@ -403,24 +428,26 @@ class Deck:
                         run.font.color.rgb = _rgb(INK)
         cap = _clean(b.get("caption_zh") or b.get("caption_en")) + (tr("（列数较多，只列前 {n} 列，完整表格见原文）", n=maxr) if more else "")
         ty = y + rh * len(allr) + 12
-        _text(slide, px(200), px(ty), px(1592), px(36), cap, size=12, color=MUTED)
+        _text(slide, px(120), px(ty), px(1680), px(36), cap, size=12, color=MUTED)
         if callout:
-            _box(slide, px(200), px(ty + 50), px(1592), px(80), CREAM, line=GOLDL, radius=0.1)
-            _text(slide, px(232), px(ty + 58), px(1530), px(64), callout, size=15, color=GOLD, bold=True, anchor="m")
+            _box(slide, px(120), px(ty + 50), px(1680), px(80), TINT)
+            _box(slide, px(120), px(ty + 50), px(8), px(80), ACC)
+            _text(slide, px(160), px(ty + 58), px(1600), px(64), callout, size=16, color=INK, bold=True, anchor="m")
 
     def refs(self, s):
         slide = self._base(s)
         y = self._head(slide, s)
         items = [_clean(x) for x in s.get("bullets") or []][:14]
-        size = _fit(items, px(1592), px(960 - y), 14, 10, spacing=1.45)
-        _text(slide, px(200), px(y), px(1592), px(960 - y), "\n".join(items), size=size, color="2C4356", spacing=1.45)
+        size = _fit(items, px(1680), px(980 - y), 14, 10, spacing=1.45)
+        _text(slide, px(120), px(y), px(1680), px(980 - y), "\n".join(items), size=size, color=INK, spacing=1.45)
 
     def thanks(self, s):
         slide = self._base(s, cover=True)
-        _box(slide, px(128), px(420), px(80), px(6), GOLDL)
-        _text(slide, px(128), px(450), px(1600), px(140), _clean(s.get("title")) or tr("谢谢聆听"), size=40, color=INK, bold=True, serif=True)
+        self._art(slide, 1260)
+        _box(slide, px(120), px(380), px(90), px(4), ACC)
+        _text(slide, px(120), px(410), px(1060), px(140), _clean(s.get("title")) or tr("谢谢聆听"), size=40, color=BAR, bold=True)
         if s.get("sub"):
-            _text(slide, px(128), px(600), px(1600), px(80), _clean(s["sub"]), size=18, color=BLUE)
+            _text(slide, px(120), px(560), px(1060), px(80), _clean(s["sub"]), size=18, color=MUTED)
 
     def build(self) -> bytes:
         for s in self.spec.get("slides") or []:
@@ -491,7 +518,7 @@ def generate(ws, cfg: dict, has_framework: bool = True, cancel=None, meter=None)
         raw = _ask(ws, cfg, prompt(paper, langs.of_paper(paper.get("meta")), text, has_framework), cancel, meter)
         if not isinstance(raw, dict) or not raw.get("slides"):
             raise ValueError(tr("AI 没有给出简报大纲，请再试一次"))
-        return save(ws, {"sections": raw.get("sections") or [], "slides": raw["slides"]})
+        return save(ws, {"cite": raw.get("cite") or "", "sections": raw.get("sections") or [], "slides": raw["slides"]})
 
 
 def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=None, meter=None) -> dict:
@@ -511,7 +538,7 @@ def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=Non
         current = _json.dumps(spec["slides"][int(index)] if one else spec, ensure_ascii=False)
         ask = (  # i18n-ok: 给模型的提示词
             f"你在幫研究生修改課堂報告投影片，內容用{name}。投影片的 JSON 格式和原本一樣（kind、section、eyebrow、title、sub、cards、steps、bullets、statement、figure、table、callout、foot、speaker；"  # i18n-ok
-            "kind 可用 cover、outline、cards、flow、key、figure、table、framework、refs、thanks；figure／table 填原文 [FIGURE id=…]／[TABLE id=…] 的 id）。"  # i18n-ok
+            "kind 可用 cover、outline、cards、list（items）、flow、key、figure、table、framework、refs、thanks；figure／table 填原文 [FIGURE id=…]／[TABLE id=…] 的 id）。"  # i18n-ok
             "不要編造原文沒有的數字；沒被要求改的內容保持不變。\n"  # i18n-ok
             + (f"目前這一頁（第 {int(index) + 1} 頁）：\n{current}\n\n修改要求：{instruction}\n\n"  # i18n-ok
                "只輸出一個 JSON 物件：{\"slides\": [改好的這一頁]}；如果要求是把這頁拆成幾頁，就放幾頁。\n\n" if one else  # i18n-ok
@@ -526,7 +553,7 @@ def revise(ws, cfg: dict, instruction: str, index: int | None = None, cancel=Non
         if one:
             spec["slides"][int(index):int(index) + 1] = [x for x in new if isinstance(x, dict)]
         else:
-            spec = {"sections": raw.get("sections") or spec.get("sections") or [], "slides": new}
+            spec = {"cite": raw.get("cite") or spec.get("cite") or "", "sections": raw.get("sections") or spec.get("sections") or [], "slides": new}
         return save(ws, spec)
 
 

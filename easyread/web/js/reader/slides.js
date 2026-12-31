@@ -29,17 +29,21 @@
   function slideHtml(s, i) {
     const k = s.kind || "cards", B = blocks();
     if (k === "cover") {
-      return '<div class="sd-slide cover"><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><i class="sun"></i><i class="base"></i></div>' +
+      return '<div class="sd-slide cover"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div>' +
         '<div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title, "sd-cover-title") + ed("sub", s.sub, "sd-cover-sub") + ed("authors", s.authors, "sd-cover-auth") +
         '<p class="sd-cover-me">' + esc(PR.t("报告人：")) + "</p></div></div>";
     }
-    if (k === "thanks") return '<div class="sd-slide cover thanks"><div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title || PR.t("谢谢聆听"), "sd-thanks") + ed("sub", s.sub, "sd-cover-sub") + "</div></div>";
+    if (k === "thanks") return '<div class="sd-slide cover thanks"><i class="sd-bar"></i><div class="sd-art"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="road"></i></div><div class="sd-cover-text"><i class="sd-rule"></i>' + ed("title", s.title || PR.t("谢谢聆听"), "sd-thanks") + ed("sub", s.sub, "sd-cover-sub") + "</div></div>";
     let body = "";
     if (k === "outline") body = cardsHtml(s.cards || (spec.sections || []).map((t) => ({ head: t, text: "" })), "cards", { numbered: true });
     else if (k === "flow") {
       const st = (s.steps || s.cards || []).filter((c) => c && typeof c === "object");
       body = '<div class="sd-flow">' + st.map((c, j) => (j ? '<i class="sd-arrow"></i>' : "") + '<div class="sd-card' + (j === st.length - 1 ? " warm" : "") + '"><p class="sd-num">' + (j + 1) + "</p>" +
         ed("steps." + j + ".head", c.head, "sd-ct") + ed("steps." + j + ".text", c.text, "sd-tx") + "</div>").join("") + "</div>";
+    } else if (k === "list") {
+      const rows = (s.items || s.cards || []).filter((c) => c && typeof c === "object");
+      const base = s.items ? "items" : "cards";
+      body = '<div class="sd-list">' + rows.map((c, j) => '<div class="sd-li"><b>' + String(j + 1).padStart(2, "0") + "</b>" + ed(base + "." + j + ".head", c.head, "sd-li-h") + ed(base + "." + j + ".text", c.text, "sd-li-t") + "</div>").join("") + "</div>";
     } else if (k === "key") body = (s.statement != null ? '<div class="sd-key">' + ed("statement", s.statement, "") + "</div>" : "") + cardsHtml(s.cards, "cards");
     else if (k === "figure" && B[s.figure] && B[s.figure].src) {
       const b = B[s.figure];
@@ -53,9 +57,9 @@
       body = tableHtml(b) + '<p class="sd-cap">' + esc(b.caption_zh || b.caption_en || "") + "</p>" + (s.callout != null ? '<div class="sd-callout">' + ed("callout", s.callout, "") + "</div>" : "");
     } else if (k === "refs") body = '<div class="sd-refs">' + (s.bullets || []).map((t, j) => ed("bullets." + j, t, "")).join("") + "</div>";
     else body = cardsHtml(s.cards || (s.bullets || []).map((t) => ({ head: "", text: t })), "cards");
-    return '<div class="sd-slide"><i class="sd-side"></i><p class="sd-secno">' + String(s.section || 0).padStart(2, "0") + '</p><p class="sd-pg">' + (i + 1) + "</p>" +
+    return '<div class="sd-slide"><i class="sd-bar"></i><i class="sd-footline"></i><p class="sd-pg">' + (i + 1) + "</p>" +
       '<div class="sd-main">' + ed("eyebrow", s.eyebrow, "sd-eyebrow") + ed("title", s.title, "sd-h2", "h2") + (s.sub != null ? ed("sub", s.sub, "sd-sub") : "") +
-      '<div class="sd-body">' + body + "</div></div>" + (s.foot != null ? ed("foot", s.foot, "sd-foot") : "") + "</div>";
+      '<div class="sd-body">' + body + "</div></div>" + (s.foot ? ed("foot", s.foot, "sd-foot") : '<p class="sd-foot">' + esc(spec.cite || "") + "</p>") + "</div>";
   }
 
   function setPath(obj, path, value) {
