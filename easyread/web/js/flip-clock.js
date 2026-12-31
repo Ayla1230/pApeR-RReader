@@ -21,7 +21,8 @@
   for (let i = 0; i < 4; i++) ts.push(digit());
   const sep = (c) => { const s = document.createElement("span"); s.className = "sep"; s.textContent = c; return s; };
   const wd = document.createElement("span"); wd.className = "wd"; g1.append(wd);
-  g2.append(ts[0], ts[1], sep(":"), ts[2], ts[3]);
+  const pair = (x, y) => { const s = document.createElement("span"); s.className = "pair"; s.append(x, y); return s; };
+  g2.append(pair(ts[0], ts[1]), sep(":"), pair(ts[2], ts[3]));
   box.append(g2, g1);
   const head = document.querySelector(".list-head h1"); if (!head) return; head.after(box);
   function tick() {

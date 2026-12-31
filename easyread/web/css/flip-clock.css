@@ -1,16 +1,17 @@
 /* 首页翻卡时钟 */
-:root { --flip-bg: var(--surface); --flip-ink: var(--ink); --flip-edge: var(--rule); --flip-line: rgba(0, 0, 0, .12); }
-:root[data-theme="dark"] { --flip-line: rgba(0, 0, 0, .45); }
-.flipclock { display: inline-flex; align-items: center; gap: 10px; margin-left: 14px; font-family: var(--ui); user-select: none; }
-.flipclock .grp { display: inline-flex; align-items: center; gap: 3px; }
-.flipclock .sep { font: 600 18px/1 var(--ui); color: var(--flip-sep, var(--ink-3)); padding: 0 1px; }
-.flipclock .wd { font-size: 13px; color: var(--ink-2); line-height: 1.3; }
-.fc-d { position: relative; width: 22px; height: 32px; perspective: 120px; font: 700 21px/32px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--flip-ink); text-align: center; }
-.fc-d .h { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: var(--flip-bg); box-shadow: inset 0 0 0 1px var(--flip-edge); }
-.fc-d .h span { display: block; height: 32px; }
-.fc-d .t { top: 0; border-radius: 5px 5px 0 0; }
-.fc-d .b { bottom: 0; border-radius: 0 0 5px 5px; }
-.fc-d .b span { margin-top: -16px; }
+:root { --flip-bg: var(--surface-2); --flip-ink: var(--ink); --flip-line: var(--bg); --flip-shadow: 0 1px 0 rgba(0, 0, 0, .05), 0 1px 3px rgba(0, 0, 0, .06); }
+:root[data-theme="dark"] { --flip-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.flipclock { display: inline-flex; align-items: center; gap: 10px; margin-left: 14px; font-family: var(--ui); user-select: none; vertical-align: middle; }
+.flipclock .grp { display: inline-flex; align-items: center; gap: 6px; }
+.flipclock .pair { display: inline-flex; gap: 2px; }
+.flipclock .sep { font: 500 20px/1 var(--ui); color: var(--ink-3); margin-top: -3px; }
+.flipclock .wd { font-size: 13px; color: var(--ink-3); line-height: 1.3; letter-spacing: .02em; }
+.fc-d { position: relative; width: 23px; height: 34px; perspective: 140px; font: 600 22px/34px "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; color: var(--flip-ink); text-align: center; border-radius: 6px; box-shadow: var(--flip-shadow); }
+.fc-d .h { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: var(--flip-bg); }
+.fc-d .h span { display: block; height: 34px; }
+.fc-d .t { top: 0; border-radius: 6px 6px 0 0; }
+.fc-d .b { bottom: 0; border-radius: 0 0 6px 6px; }
+.fc-d .b span { margin-top: -17px; }
 .fc-d::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--flip-line); z-index: 5; }
 .fc-d .flap { z-index: 3; transform-origin: 50% 100%; backface-visibility: hidden; }
 .fc-d .flap2 { z-index: 3; transform-origin: 50% 0; transform: rotateX(90deg); backface-visibility: hidden; }
